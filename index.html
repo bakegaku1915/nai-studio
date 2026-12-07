@@ -360,7 +360,10 @@ async function loadAnlas(){
 $('#anlas').onclick=()=>loadAnlas().then(()=>toast('更新しました')).catch(e=>toast(explain(e).split('\n')[0]));
 $('#test').onclick=async()=>{
  try{const n=await loadAnlas();toast(n===null?'トークンを入れてください':'接続できました（Anlas '+n.toLocaleString('ja-JP')+'）')}
- catch(e){alert(explain(e))}
+ catch(e){
+  if(e instanceof ApiError&&e.status===400)alert('Anlas残量は取得できませんでしたが、接続はできています。画像の生成は使えます。\n（NovelAI側の仕様が変わった可能性があります）');
+  else alert(explain(e));
+ }
 };
 for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListener('change',()=>{LS.set(key,$('#'+id).value.trim());if(id==='token')loadAnlas().catch(()=>{})});
 $('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
