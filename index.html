@@ -504,6 +504,16 @@ function showResult(rec,box,append){
  if(append)box.append(d);else box.prepend(d);
  while(!append&&box.children.length>24)dropCard(box.lastElementChild);
 }
+/* ---------- chunks: !macro:名前! と ||a|b|| ---------- */
+function resolveChunks(t,depth=0){
+ if(depth>6)throw new Error('チャンクが入れ子になりすぎです（循環していませんか？）');
+ const out=String(t).replace(/!macro:([^!]+)!/g,(m,n)=>{
+  const c=LIB.find(i=>i.kind==='chunk'&&i.title.trim()===n.trim());
+  if(!c)throw new Error('チャンク「'+n+'」が見つかりません（工房の帳で、種類を「チャンク」にして保存してください）');
+  return resolveChunks(c.text.trim().replace(/,\s*$/,''),depth+1);
+ });
+ return depth?out:out.replace(/\|\|([\s\S]*?)\|\|/g,(m,g)=>{const o=g.split('|').map(x=>x.trim()).filter(Boolean);return o.length?o[Math.floor(Math.random()*o.length)]:''}).replace(/,(\s*,)+/g,',');
+}
 async function runJobs(jobs,box,st,append){
  const token=(LS.get('token','')||'').trim();
  if(!token){toast('先にトークンを設定してください');go('set');return}
@@ -512,7 +522,9 @@ async function runJobs(jobs,box,st,append){
  let done=0,failed=false;
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
-  const j=jobs[i];st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
+  const j0=jobs[i];let j=j0;
+  try{j={...j0,s:{...j0.s,prompt:resolveChunks(j0.s.prompt),negative:resolveChunks(j0.s.negative)}}}catch(e){st(e.message,true);failed=true;break}
+  st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
   try{
    const blobs=await requestImage(j.s,j.seed,j.extra,token,ctl.signal);
    for(const b of blobs){showResult(await keepRec(b,j.s,j.seed,j.label),box,append);done++}
@@ -684,7 +696,7 @@ $('#hfv').onclick=async()=>{
 };
 
 /* ---------- workshop (translation, dictionary, library, gacha) ---------- */
-const KINDS=[['prompt','プロンプト'],['negative','ネガティブ'],['char','キャラ'],['style','画風'],['scene','シーン']];
+const KINDS=[['prompt','プロンプト'],['negative','ネガティブ'],['char','キャラ'],['style','画風'],['scene','シーン'],['chunk','チャンク']];
 const kindName=k=>(KINDS.find(x=>x[0]===k)||[0,k])[1];
 let LIB=LS.get('lib',null);
 if(!LIB){LIB=[{id:nid(),title:'基本ネガティブ（例）',kind:'negative',text:'lowres, bad anatomy, bad hands, extra fingers, worst quality, jpeg artifacts, signature, watermark, blurry',tags:[],fav:false}];LS.set('lib',LIB)}
@@ -749,7 +761,7 @@ function subLib(b){
   if(!d.a)return;
   const it=LIB.find(i=>i.id===d.id);if(!it)return;
   const mv=dir=>{const v=vis(),p=v.indexOf(it),o=v[p+dir];if(!o)return;const a=LIB.indexOf(it),z=LIB.indexOf(o);LIB[a]=o;LIB[z]=it};
-  if(d.a==='use')addTo(it.kind==='negative',it.text);
+  if(d.a==='use')addTo(it.kind==='negative',it.kind==='chunk'?'!macro:'+it.title+'!':it.text);
   else if(d.a==='rep')replaceIn(it.kind==='negative',it.text);
   else if(d.a==='copy')copy(it.text);
   else if(d.a==='fav'){it.fav=!it.fav;saveLib();draw()}
