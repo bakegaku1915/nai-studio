@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1220">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NAI Studio">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>NAI Studio</title>
+<style>
+/* layout: sticky header / three panes (生成・履歴・設定) / bottom tab bar; image viewer overlay */
+:root{color-scheme:light dark;--bg:#f4f5f9;--panel:#fff;--fg:#161a28;--mute:#5f6880;--line:#d9dde8;--accent:#4a4fe0;--on:#fff;--bad:#c0362c;--good:#1d7a4d}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1220;--panel:#171c2e;--fg:#e9ecf6;--mute:#98a1bb;--line:#2a3150;--accent:#8f94ff;--on:#0e1020;--bad:#ff8a80;--good:#6fd6a0}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
+body{padding-top:env(safe-area-inset-top,0px)}
+header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:17px;margin:0;flex:1}
+h2{font-size:15px;margin:18px 0 6px}
+main{padding:12px max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));max-width:640px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+button.pri{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+button.on{border-color:var(--accent);color:var(--accent);font-weight:700}
+button.bad{color:var(--bad)}
+button:disabled{opacity:.5}
+input,select,textarea{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;width:100%;min-width:0;font-size:16px}
+input[type=checkbox]{width:auto}
+textarea{min-height:92px;resize:vertical}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+label{display:flex;flex-direction:column;gap:3px;min-width:0}
+label.inline{flex-direction:row;align-items:center;gap:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
+.row>*{flex:1 1 120px;min-width:0}
+.row>button{flex:0 0 auto}
+.col{display:flex;flex-direction:column;gap:10px}
+.mute{color:var(--mute);font-size:12.5px}
+.chip{padding:4px 10px;min-height:32px;font-size:13px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));gap:6px;z-index:6}
+#tabs button{flex:1;border:0;background:none;min-height:44px}
+#tabs button.on{background:color-mix(in srgb,var(--accent) 16%,transparent)}
+#status{min-height:22px}
+#status.err{color:var(--bad);white-space:pre-wrap;overflow-wrap:anywhere}
+.res{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.card img{width:100%;display:block;aspect-ratio:auto;background:var(--line)}
+.card .b{display:flex;gap:4px;padding:6px;flex-wrap:wrap}
+.card .b button{flex:1;min-height:34px;padding:4px 8px;font-size:13px}
+.card .m{padding:0 8px 4px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px}
+.grid button{position:relative;padding:0;border:0;border-radius:4px;overflow:hidden;aspect-ratio:1;min-height:0;background:var(--line)}
+.grid img{width:100%;height:100%;object-fit:cover;display:block}
+.grid .fav{position:absolute;left:4px;top:4px;background:#000a;color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
+#view{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+#view img{width:100%;max-width:640px;display:block;margin:10px auto}
+#view pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;font-size:13px;user-select:text}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;z-index:30;max-width:90%;width:max-content}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>NAI Studio</h1><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
+<main>
+<section id="p-gen" class="col">
+ <label>プロンプト<textarea id="prompt" placeholder="1girl, blue hair, rain, night, city lights"></textarea></label>
+ <label>ネガティブ<textarea id="negative" style="min-height:64px"></textarea></label>
+ <div class="row">
+  <label style="flex:1 1 100%">モデル<input id="model" list="models" autocomplete="off" spellcheck="false"><datalist id="models"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"><option value="nai-diffusion-3"></datalist></label>
+  <label>サイズ<select id="size"><option value="832x1216">832×1216（縦）</option><option value="1216x832">1216×832（横）</option><option value="1024x1024">1024×1024</option><option value="640x640">640×640（小さめ）</option><option value="704x1472">704×1472（縦長）</option><option value="custom">自分で指定</option></select></label>
+ </div>
+ <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
+ <div class="row">
+  <label>ステップ<input id="steps" type="number" inputmode="numeric" min="1" max="50"></label>
+  <label>CFG（scale）<input id="scale" type="number" inputmode="decimal" step="0.5" min="0" max="10"></label>
+ </div>
+ <div class="row">
+  <label>サンプラー<select id="sampler"><option>k_euler_ancestral</option><option>k_euler</option><option>k_dpmpp_2s_ancestral</option><option>k_dpmpp_2m</option><option>k_dpmpp_sde</option><option>ddim_v3</option></select></label>
+  <label>ノイズスケジュール<select id="noise"><option>karras</option><option>native</option><option>exponential</option><option>polyexponential</option></select></label>
+ </div>
+ <div class="row">
+  <label>シード<input id="seed" inputmode="numeric" placeholder="空欄なら毎回ランダム"></label>
+  <label>連続生成の枚数<input id="count" type="number" inputmode="numeric" min="1" max="20"></label>
+ </div>
+ <label class="inline"><input type="checkbox" id="rseed">毎回ランダムなシードを使う（固定すると、2枚目以降は +1 ずつ）</label>
+ <label class="inline"><input type="checkbox" id="quality">画質タグを自動で足す（qualityToggle）</label>
+ <details><summary>追加パラメータ（JSON）</summary>
+  <p class="mute">ここに書いた項目は、リクエストのparametersに上書きで入ります。例：{"cfg_rescale":0.2}　モデルの仕様が変わったとき用です。</p>
+  <textarea id="extra" spellcheck="false" style="min-height:72px;font-family:ui-monospace,monospace;font-size:13px"></textarea>
+ </details>
+ <details><summary>プリセット</summary>
+  <div class="col" style="margin-top:8px">
+   <select id="presets" aria-label="プリセット"></select>
+   <div class="row"><button id="pLoad">読み込む</button><button id="pSave">今の設定を保存</button><button id="pDel" class="bad">削除</button></div>
+   <p class="mute">プロンプトやネガティブも含めて保存します。</p>
+  </div>
+ </details>
+ <div class="row"><button id="gen" class="pri" style="flex:1 1 60%">生成</button><button id="stop" hidden>停止</button></div>
+ <div id="status" class="mute" role="status"></div>
+ <div id="res" class="res"></div>
+</section>
+<section id="p-his" hidden>
+ <div class="row"><input id="hq" type="search" placeholder="プロンプトで検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button></div>
+ <p id="hcount" class="mute"></p>
+ <div id="hgrid" class="grid"></div>
+</section>
+<section id="p-set" class="col" hidden>
+ <h2 style="margin-top:0">NovelAIとの接続</h2>
+ <label>永続APIトークン<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="pst-..."></label>
+ <p class="mute">トークンはこの端末のブラウザ内にだけ保存し、NovelAI（または下の中継サーバー）にだけ送ります。共有端末では使わないでください。</p>
+ <label>中継サーバーのURL（任意）<input id="proxy" type="url" autocomplete="off" spellcheck="false" placeholder="https://nai-proxy.example.workers.dev"></label>
+ <p class="mute">直接つながらないときに入れます。手順はREADMEにあります。</p>
+ <div class="row"><button id="test">接続テスト（Anlas確認）</button></div>
+ <h2>保存</h2>
+ <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
+ <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
+ <div class="row"><button id="pExp">プリセットを書き出す</button><button id="pImp">プリセットを読み込む</button></div>
+ <input type="file" id="pFile" accept="application/json,.json" hidden>
+ <div class="row"><button id="hClear" class="bad">履歴をすべて削除</button></div>
+ <p id="usage" class="mute"></p>
+ <p class="mute">非公式のクライアントです。通信の形式はNovelAIの公開情報に基づいており、変更されると動かなくなることがあります。</p>
+</section>
+</main>
+<nav id="tabs"><button data-t="gen" class="on">生成</button><button data-t="his">履歴</button><button data-t="set">設定</button></nav>
+<div id="view" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)}
+const LS={
+ get(k,d){try{const v=localStorage.getItem('nai.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+ set(k,v){try{localStorage.setItem('nai.'+k,JSON.stringify(v))}catch(e){}}
+};
+const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
+
+/* ---------- storage (IndexedDB) ---------- */
+let db=null;
+const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexedDB.open('nai-studio',1);r.onupgradeneeded=()=>r.result.createObjectStore('gen',{keyPath:'id'});r.onsuccess=()=>res(db=r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+const tx=async(mode,fn)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('gen',mode),r=fn(t.objectStore('gen'));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
+const dbAll=()=>tx('readonly',s=>s.getAll());
+const dbPut=r=>tx('readwrite',s=>s.put(r));
+const dbDel=id=>tx('readwrite',s=>s.delete(id));
+const dbClear=()=>tx('readwrite',s=>s.clear());
+
+/* ---------- API ---------- */
+function apiUrl(kind,path){
+ const p=(LS.get('proxy','')||'').trim().replace(/\/+$/,'');
+ if(p)return p+'/'+kind+path;
+ return (kind==='image'?'https://image.novelai.net':'https://api.novelai.net')+path;
+}
+class ApiError extends Error{constructor(status,text){super('HTTP '+status);this.status=status;this.text=text||''}}
+function buildBody(s,seed,extra){
+ const v4=/diffusion-[4-9]/.test(s.model);
+ const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:s.noise_schedule,add_original_image:false,cfg_rescale:0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ if(v4){
+  p.v4_prompt={caption:{base_caption:s.prompt,char_captions:[]},use_coords:false,use_order:true};
+  p.v4_negative_prompt={caption:{base_caption:s.negative,char_captions:[]},legacy_uc:false};
+ }
+ return {input:s.prompt,model:s.model,action:'generate',parameters:Object.assign(p,extra||{})};
+}
+/* the API answers with a zip that holds the PNG(s) */
+async function inflateRaw(u){return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
+async function extractImages(buf){
+ const u=new Uint8Array(buf);
+ if(u[0]===0x89&&u[1]===0x50)return [new Blob([u],{type:'image/png'})];
+ const v=new DataView(buf);let e=-1;
+ for(let i=u.length-22;i>=Math.max(0,u.length-65557);i--)if(v.getUint32(i,true)===0x06054b50){e=i;break}
+ if(e<0)throw new Error('想定外の応答です（zipでもPNGでもありません）: '+new TextDecoder().decode(u.subarray(0,200)));
+ const n=v.getUint16(e+10,true);let p=v.getUint32(e+16,true);const out=[];
+ for(let k=0;k<n;k++){
+  if(v.getUint32(p,true)!==0x02014b50)break;
+  const method=v.getUint16(p+10,true),csize=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),el=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),lo=v.getUint32(p+42,true);
+  const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+el+cl;
+  const ds=lo+30+v.getUint16(lo+26,true)+v.getUint16(lo+28,true),raw=u.subarray(ds,ds+csize);
+  if(!/\.(png|webp|jpe?g)$/i.test(name))continue;
+  const data=method===0?raw:method===8?await inflateRaw(raw):null;
+  if(!data)throw new Error('未対応のzip圧縮方式です');
+  out.push(new Blob([data],{type:/\.png$/i.test(name)?'image/png':/\.webp$/i.test(name)?'image/webp':'image/jpeg'}));
+ }
+ if(!out.length)throw new Error('zipの中に画像がありませんでした');
+ return out;
+}
+async function requestImage(s,seed,extra,token,signal){
+ const body=JSON.stringify(buildBody(s,seed,extra));
+ for(let t=0;;t++){
+  const r=await fetch(apiUrl('image','/ai/generate-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body,signal});
+  if(r.status===429&&t<3){await sleep(3000*(t+1));continue}
+  if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
+  return extractImages(await r.arrayBuffer());
+ }
+}
+function explain(e){
+ if(e.name==='AbortError')return '停止しました';
+ if(e instanceof ApiError){
+  const hint={401:'トークンが無効です。設定で入力し直してください。',402:'Anlasかプランの条件が足りない可能性があります。',403:'アクセスが拒否されました。',429:'混み合っているか、回数制限です。少し待ってください。',400:'リクエストの形式が合っていません。',422:'パラメータが受け付けられませんでした。'}[e.status]||'エラーが返りました。';
+  return hint+'\n（'+e.message+'）'+(e.text?'\n'+e.text.slice(0,300):'');
+ }
+ if(e instanceof TypeError)return '接続できませんでした。ブラウザから直接つながらない場合は、設定で中継サーバーのURLを入れてください。\n（'+e.message+'）';
+ return String(e.message||e);
+}
+
+/* ---------- form ---------- */
+function collect(){
+ const sz=$('#size').value;let w,h;
+ if(sz==='custom'){w=+$('#cw').value;h=+$('#ch').value}else[w,h]=sz.split('x').map(Number);
+ return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value};
+}
+function apply(s){
+ s={...DEF,...s};
+ $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;
+ const key=s.w+'x'+s.h,opt=[...$('#size').options].find(o=>o.value===key);
+ $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
+ $('#steps').value=s.steps;$('#scale').value=s.scale;$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
+ $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
+}
+let saveT;
+function persistForm(){clearTimeout(saveT);saveT=setTimeout(()=>LS.set('form',collect()),400)}
+$('#p-gen').addEventListener('input',persistForm);
+$('#p-gen').addEventListener('change',persistForm);
+$('#size').addEventListener('change',()=>{$('#custom').hidden=$('#size').value!=='custom'});
+
+/* ---------- generate ---------- */
+let busy=false,ctl=null,session=[];
+const rnd=()=>Math.floor(Math.random()*4294967295);
+function setBusy(b){busy=b;$('#gen').disabled=b;$('#stop').hidden=!b}
+function status(m,err){const s=$('#status');s.textContent=m;s.className=err?'err':'mute'}
+async function makeThumb(blob){
+ const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
+ c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
+ c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();
+ return new Promise(r=>c.toBlob(r,'image/jpeg',.8));
+}
+async function keepRec(blob,s,seed){
+ const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),createdAt:Date.now(),blob,thumb:null,fav:false,
+  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra}};
+ try{rec.thumb=await makeThumb(blob)}catch(e){}
+ try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
+ return rec;
+}
+async function prune(){
+ try{const max=LS.get('max',300),all=await dbAll();if(all.length<=max)return;
+  const old=all.filter(r=>!r.fav).sort((a,b)=>a.createdAt-b.createdAt).slice(0,all.length-max);
+  for(const r of old)await dbDel(r.id);
+ }catch(e){}
+}
+function showResult(rec){
+ const url=URL.createObjectURL(rec.blob);session.push(url);
+ const d=document.createElement('div');d.className='card';
+ d.innerHTML=`<img src="${url}" alt="生成画像"><div class="m mute">seed ${esc(rec.settings.seed)}・${rec.settings.w}×${rec.settings.h}</div><div class="b"><button data-a="open">開く</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
+ d.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  if(a==='open')openView(rec);else if(a==='save')saveImg(rec);
+  else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}};
+ $('#res').prepend(d);
+ while($('#res').children.length>24){$('#res').lastElementChild.remove()}
+}
+async function generate(){
+ if(busy)return;
+ const s=collect(),token=(LS.get('token','')||'').trim();
+ if(!token){toast('先にトークンを設定してください');return go('set')}
+ if(!s.prompt)return toast('プロンプトを入力してください');
+ if(!s.model)return toast('モデル名を入れてください');
+ if(!(s.w>=64&&s.h>=64))return toast('サイズを確認してください');
+ let extra={};
+ if(s.extra.trim()){try{extra=JSON.parse(s.extra)}catch(e){return toast('追加パラメータのJSONが正しくありません')}}
+ if(s.w%64||s.h%64)toast('幅と高さは64の倍数がおすすめです');
+ const base=/^\d+$/.test(s.seed)?+s.seed:null;
+ setBusy(true);ctl=new AbortController();status('');
+ let done=0;
+ for(let i=0;i<s.count;i++){
+  if(ctl.signal.aborted)break;
+  const seed=(!s.rseed&&base!==null)?base+i:rnd();
+  status(`生成中 ${i+1}/${s.count}`);
+  try{
+   const blobs=await requestImage(s,seed,extra,token,ctl.signal);
+   for(const b of blobs){showResult(await keepRec(b,s,seed));done++}
+  }catch(e){status(explain(e),e.name!=='AbortError');setBusy(false);loadAnlas().catch(()=>{});return}
+  if(i<s.count-1)await sleep(800);
+ }
+ setBusy(false);status(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
+ loadAnlas().catch(()=>{});
+}
+$('#gen').onclick=generate;
+$('#stop').onclick=()=>{ctl&&ctl.abort();status('停止しています…')};
+
+/* ---------- save / view ---------- */
+async function saveImg(rec){
+ const name=`nai_${rec.settings.seed}_${rec.id}.png`,file=new File([rec.blob],name,{type:rec.blob.type||'image/png'});
+ try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(rec.blob);a.download=name;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+let viewUrl='';
+function openView(rec,after){
+ const s=rec.settings;if(viewUrl)URL.revokeObjectURL(viewUrl);viewUrl=URL.createObjectURL(rec.blob);
+ const v=$('#view');
+ v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}</span></div><img src="${viewUrl}" alt="生成画像">
+ <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button><button data-a="again">シードを変えて再生成</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div>
+ <h2 style="margin-top:0">プロンプト</h2><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>
+ <p class="mute">${esc(s.model)}・${s.w}×${s.h}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>`;
+ v.hidden=false;v.scrollTop=0;
+ v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
+  else if(a==='save')saveImg(rec);
+  else if(a==='use'||a==='again'){apply({...s,rseed:a==='again',count:1});persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast('設定を読み込みました')}
+  else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}
+  else if(a==='del'){await dbDel(rec.id).catch(()=>{});v.hidden=true;if(after)after();toast('削除しました')}};
+}
+
+/* ---------- history ---------- */
+let hisUrls=[],hfav=false;
+async function renderHistory(){
+ hisUrls.forEach(URL.revokeObjectURL);hisUrls=[];
+ let all=[];try{all=await dbAll()}catch(e){}
+ const q=$('#hq').value.trim().toLowerCase();
+ all=all.filter(r=>(!hfav||r.fav)&&(!q||r.settings.prompt.toLowerCase().includes(q))).sort((a,b)=>b.createdAt-a.createdAt);
+ $('#hcount').textContent=all.length+'枚';
+ $('#hgrid').innerHTML=all.map((r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}</button>`}).join('')||'<p class="mute" style="grid-column:1/-1">まだありません。</p>';
+ $('#hgrid').onclick=e=>{const b=e.target.closest('[data-i]');if(b)openView(all[+b.dataset.i],renderHistory)};
+}
+$('#hq').oninput=renderHistory;
+$('#hfav').onclick=()=>{hfav=!hfav;$('#hfav').classList.toggle('on',hfav);renderHistory()};
+
+/* ---------- presets ---------- */
+const getPresets=()=>LS.get('presets',{});
+function drawPresets(){const p=getPresets(),names=Object.keys(p);$('#presets').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">（まだありません）</option>'}
+$('#pSave').onclick=()=>{
+ const cur=$('#presets').value,name=(window.prompt?window.prompt('プリセット名',cur||''):'');
+ if(!name)return;const p=getPresets();p[name]=collect();LS.set('presets',p);drawPresets();$('#presets').value=name;toast('保存しました');
+};
+$('#pLoad').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return toast('プリセットがありません');apply(p[n]);persistForm();toast('読み込みました')};
+$('#pDel').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return;if(!confirm('「'+n+'」を削除しますか'))return;delete p[n];LS.set('presets',p);drawPresets()};
+$('#pExp').onclick=()=>{
+ const b=new Blob([JSON.stringify({app:'nai-studio',presets:getPresets()},null,1)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='nai-studio-presets.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+};
+$('#pImp').onclick=()=>$('#pFile').click();
+$('#pFile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const d=JSON.parse(await f.text());if(d.app!=='nai-studio'||typeof d.presets!=='object')throw 0;const p={...getPresets(),...d.presets};LS.set('presets',p);drawPresets();toast('読み込みました')}
+ catch(x){toast('このアプリのプリセットではありません')}
+};
+
+/* ---------- settings / tabs ---------- */
+async function loadAnlas(){
+ const token=(LS.get('token','')||'').trim();
+ if(!token){$('#anlas').textContent='Anlas —';return null}
+ try{
+  const r=await fetch(apiUrl('api','/user/subscription'),{headers:{'Authorization':'Bearer '+token}});
+  if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
+  const j=await r.json(),t=j.trainingStepsLeft||{},n=(+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0);
+  $('#anlas').textContent='Anlas '+n.toLocaleString('ja-JP');return n;
+ }catch(e){$('#anlas').textContent='Anlas ?';throw e}
+}
+$('#anlas').onclick=()=>loadAnlas().then(()=>toast('更新しました')).catch(e=>toast(explain(e).split('\n')[0]));
+$('#test').onclick=async()=>{
+ try{const n=await loadAnlas();toast(n===null?'トークンを入れてください':'接続できました（Anlas '+n.toLocaleString('ja-JP')+'）')}
+ catch(e){alert(explain(e))}
+};
+for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListener('change',()=>{LS.set(key,$('#'+id).value.trim());if(id==='token')loadAnlas().catch(()=>{})});
+$('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
+$('#defneg').addEventListener('change',()=>LS.set('defneg',$('#defneg').value));
+$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。'))return;await dbClear().catch(()=>{});toast('削除しました');renderHistory()};
+async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
+function go(t){
+ for(const k of['gen','his','set'])$('#p-'+k).hidden=k!==t;
+ document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+ if(t==='his')renderHistory();if(t==='set')usage();scrollTo(0,0);
+}
+$('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
+
+/* ---------- start ---------- */
+(()=>{
+ const f=LS.get('form',null),neg=LS.get('defneg',null);
+ apply(f||{...DEF,...(neg!=null?{negative:neg}:{})});
+ $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
+ $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
+ drawPresets();loadAnlas().catch(()=>{});
+ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+ navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
+})();
+</script>
+</body>
+</html>
