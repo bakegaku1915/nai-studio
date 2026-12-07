@@ -1,5 +1,5 @@
 // アプリ本体だけをキャッシュする。NovelAIへの通信は一切キャッシュしない。
-const CACHE = 'nai-studio-v2';
+const CACHE = 'nai-studio-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

@@ -88,7 +88,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
   </div>
  </details>
  <div class="row">
-  <label style="flex:1 1 100%">モデル<input id="model" list="models" autocomplete="off" spellcheck="false"><datalist id="models"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"><option value="nai-diffusion-3"></datalist></label>
+  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
   <label>サイズ<select id="size"><option value="832x1216">832×1216（縦）</option><option value="1216x832">1216×832（横）</option><option value="1024x1024">1024×1024</option><option value="640x640">640×640（小さめ）</option><option value="704x1472">704×1472（縦長）</option><option value="custom">自分で指定</option></select></label>
  </div>
  <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
@@ -182,6 +182,9 @@ const LS={
  get(k,d){try{const v=localStorage.getItem('nai.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
  set(k,v){try{localStorage.setItem('nai.'+k,JSON.stringify(v))}catch(e){}}
 };
+function syncModel(){const m=$('#model').value.trim(),o=[...$('#mpick').options].find(x=>x.value===m);$('#mpick').value=o?m:''}
+$('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
+$('#model').addEventListener('input',syncModel);
 const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const words=s=>s.split(/[,\n、]+/).map(x=>x.trim()).filter(Boolean);
@@ -272,7 +275,7 @@ function collect(){
 }
 function apply(s){
  s={...DEF,...s};
- $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;
+ $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;syncModel();
  const key=s.w+'x'+s.h,opt=[...$('#size').options].find(o=>o.value===key);
  $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
  $('#steps').value=s.steps;$('#scale').value=s.scale;$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
