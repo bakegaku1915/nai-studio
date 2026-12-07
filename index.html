@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>NAI Studio</title>
 <style>
-/* layout: sticky header / three panes (生成・履歴・設定) / bottom tab bar; image viewer overlay */
+/* layout: sticky header / five panes (生成・工房・まとめ・履歴・設定) / bottom tab bar; bottom sheet and image viewer overlays */
 :root{color-scheme:light dark;--bg:#f4f5f9;--panel:#fff;--fg:#161a28;--mute:#5f6880;--line:#d9dde8;--accent:#4a4fe0;--on:#fff;--bad:#c0362c;--good:#1d7a4d}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1220;--panel:#171c2e;--fg:#e9ecf6;--mute:#98a1bb;--line:#2a3150;--accent:#8f94ff;--on:#0e1020;--bad:#ff8a80;--good:#6fd6a0}}
 *{box-sizing:border-box}
@@ -38,37 +38,55 @@ label.inline{flex-direction:row;align-items:center;gap:8px}
 .row>button{flex:0 0 auto}
 .col{display:flex;flex-direction:column;gap:10px}
 .mute{color:var(--mute);font-size:12.5px}
-.chip{padding:4px 10px;min-height:32px;font-size:13px}
+.chip{padding:4px 10px;min-height:32px;font-size:13px;text-align:left}
 details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
-#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));gap:6px;z-index:6}
-#tabs button{flex:1;border:0;background:none;min-height:44px}
+#tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));gap:4px;z-index:6}
+#tabs button{flex:1;border:0;background:none;min-height:44px;padding:4px;font-size:14px}
 #tabs button.on{background:color-mix(in srgb,var(--accent) 16%,transparent)}
-#status{min-height:22px}
-#status.err{color:var(--bad);white-space:pre-wrap;overflow-wrap:anywhere}
+.st{min-height:22px}
+.st.err{color:var(--bad);white-space:pre-wrap;overflow-wrap:anywhere}
 .res{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
-.card img{width:100%;display:block;aspect-ratio:auto;background:var(--line)}
+.card img{width:100%;display:block;background:var(--line)}
 .card .b{display:flex;gap:4px;padding:6px;flex-wrap:wrap}
 .card .b button{flex:1;min-height:34px;padding:4px 8px;font-size:13px}
-.card .m{padding:0 8px 4px}
+.card .m{padding:4px 8px 0;overflow-wrap:anywhere}
+.lib{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.lib pre{max-height:7em;overflow:auto}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;font-size:13px;user-select:text}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:10px}
 .grid button{position:relative;padding:0;border:0;border-radius:4px;overflow:hidden;aspect-ratio:1;min-height:0;background:var(--line)}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
 .grid .fav{position:absolute;left:4px;top:4px;background:#000a;color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
+.grid button.sel{outline:3px solid var(--accent);outline-offset:-3px}
+.bar{display:flex;align-items:center;gap:8px}
 #view{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 #view img{width:100%;max-width:640px;display:block;margin:10px auto}
-#view pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;font-size:13px;user-select:text}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;z-index:30;max-width:90%;width:max-content}
+#sheet{position:fixed;inset:0;z-index:40;background:#0008;display:flex;align-items:flex-end}
+#sheet>div{background:var(--bg);max-height:90%;overflow:auto;border-radius:14px 14px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));width:100%;max-width:640px;margin:0 auto}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;z-index:50;max-width:90%;width:max-content}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><h1>NAI Studio</h1><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
 <main>
+
 <section id="p-gen" class="col">
- <label>プロンプト<textarea id="prompt" placeholder="1girl, blue hair, rain, night, city lights"></textarea></label>
- <label>ネガティブ<textarea id="negative" style="min-height:64px"></textarea></label>
+ <label><span class="row" style="align-items:center"><span style="flex:1">プロンプト</span><span class="mute" id="tp" style="flex:0 0 auto"></span></span><textarea id="prompt" placeholder="1girl, blue hair, rain, night, city lights"></textarea></label>
+ <label><span class="row" style="align-items:center"><span style="flex:1">ネガティブ</span><span class="mute" id="tn" style="flex:0 0 auto"></span></span><textarea id="negative" style="min-height:64px"></textarea></label>
+ <div class="row">
+  <button id="toLab">日本語で入力・タグを探す（工房）</button>
+  <button id="impBtn">画像から設定を読み込む</button>
+ </div>
+ <input type="file" id="impFile" accept="image/png,image/*" hidden>
+ <details><summary>記法の変換</summary>
+  <div class="col" style="margin-top:8px">
+   <div class="row"><select id="cf" aria-label="今の書式"><option value="sd">今：SD（(word:1.2)）</option><option value="nai">今：NovelAI（{} [] / 1.2::word::）</option></select><select id="ct" aria-label="変換後の書式"><option value="nai4">→ NovelAI V4以降（1.2::word::）</option><option value="nai3">→ NovelAI旧式（{ } [ ]）</option><option value="sd">→ SD（(word:1.2)）</option></select><button id="cv" class="pri">変換</button></div>
+   <p class="mute">プロンプトとネガティブの両方を変換します。{ } は1つで約1.05倍、[ ] は約1/1.05倍です。トークン数は目安なので、正確な数字はNovelAIの画面で確かめてください。</p>
+  </div>
+ </details>
  <div class="row">
   <label style="flex:1 1 100%">モデル<input id="model" list="models" autocomplete="off" spellcheck="false"><datalist id="models"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"><option value="nai-diffusion-3"></datalist></label>
   <label>サイズ<select id="size"><option value="832x1216">832×1216（縦）</option><option value="1216x832">1216×832（横）</option><option value="1024x1024">1024×1024</option><option value="640x640">640×640（小さめ）</option><option value="704x1472">704×1472（縦長）</option><option value="custom">自分で指定</option></select></label>
@@ -86,7 +104,7 @@ summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
   <label>シード<input id="seed" inputmode="numeric" placeholder="空欄なら毎回ランダム"></label>
   <label>連続生成の枚数<input id="count" type="number" inputmode="numeric" min="1" max="20"></label>
  </div>
- <label class="inline"><input type="checkbox" id="rseed">毎回ランダムなシードを使う（固定すると、2枚目以降は +1 ずつ）</label>
+ <label class="inline"><input type="checkbox" id="rseed">毎回ランダムなシードを使う（外すと、固定シードから +1 ずつ）</label>
  <label class="inline"><input type="checkbox" id="quality">画質タグを自動で足す（qualityToggle）</label>
  <details><summary>追加パラメータ（JSON）</summary>
   <p class="mute">ここに書いた項目は、リクエストのparametersに上書きで入ります。例：{"cfg_rescale":0.2}　モデルの仕様が変わったとき用です。</p>
@@ -100,33 +118,60 @@ summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
   </div>
  </details>
  <div class="row"><button id="gen" class="pri" style="flex:1 1 60%">生成</button><button id="stop" hidden>停止</button></div>
- <div id="status" class="mute" role="status"></div>
+ <div id="status" class="st mute" role="status"></div>
  <div id="res" class="res"></div>
 </section>
+
+<section id="p-lab" class="col" hidden>
+ <div class="row" id="labTabs"><button data-s="dict">翻訳・辞書</button><button data-s="lib">帳</button><button data-s="gacha">ガチャ</button></div>
+ <div id="labBody" class="col"></div>
+</section>
+
+<section id="p-batch" class="col" hidden>
+ <h2 style="margin-top:0">バリエーションを比べる（A/B）</h2>
+ <p class="mute">プロンプトの中で <b>&lt;blue hair|red hair|green hair&gt;</b> のように「|」で区切ると、その部分だけ入れ替えた画像をまとめて作ります。複数あれば、組み合わせのすべてを作ります（最大24通り）。設定は「生成」タブの内容を使います。</p>
+ <label>テンプレート<textarea id="btpl" placeholder="1girl, <blue hair|red hair|green hair>, rain, night"></textarea></label>
+ <div class="row"><button id="bLoad">生成タブのプロンプトを読み込む</button><span id="bcount" class="mute" style="align-self:center"></span></div>
+ <label class="inline"><input type="checkbox" id="bsame" checked>同じシードで比べる（違いがわかりやすい）</label>
+ <div class="row"><button id="bRun" class="pri" style="flex:1 1 60%">比べて生成</button></div>
+ <h2>順番に生成（キュー）</h2>
+ <p class="mute">今の「生成」タブの設定をキューに積んで、まとめて順番に生成します。アプリを開いている間だけ動きます。</p>
+ <div class="row"><button id="qAdd">今の設定をキューに追加</button><button id="qRun" class="pri">キューを実行</button><button id="qClear" class="bad">空にする</button></div>
+ <div id="qlist" class="col"></div>
+ <div class="row"><button id="bstop" hidden>停止</button></div>
+ <div id="bst" class="st mute" role="status"></div>
+ <div id="bres" class="res"></div>
+</section>
+
 <section id="p-his" hidden>
- <div class="row"><input id="hq" type="search" placeholder="プロンプトで検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button></div>
+ <div class="row"><input id="hq" type="search" placeholder="プロンプトで検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="hsel" class="chip">選択</button></div>
+ <div class="row" id="hbar" hidden><button id="hdel" class="bad">削除</button><button id="hfv">♥にする</button><button id="hall">すべて選ぶ</button></div>
+ <div class="row" id="htags" style="margin-top:8px;gap:6px"></div>
  <p id="hcount" class="mute"></p>
  <div id="hgrid" class="grid"></div>
 </section>
+
 <section id="p-set" class="col" hidden>
  <h2 style="margin-top:0">NovelAIとの接続</h2>
  <label>永続APIトークン<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="pst-..."></label>
  <p class="mute">トークンはこの端末のブラウザ内にだけ保存し、NovelAI（または下の中継サーバー）にだけ送ります。共有端末では使わないでください。</p>
  <label>中継サーバーのURL（任意）<input id="proxy" type="url" autocomplete="off" spellcheck="false" placeholder="https://nai-proxy.example.workers.dev"></label>
- <p class="mute">直接つながらないときに入れます。手順はREADMEにあります。</p>
+ <p class="mute">直接つながらないときに入れます。</p>
  <div class="row"><button id="test">接続テスト（Anlas確認）</button></div>
  <h2>保存</h2>
  <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
  <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
- <div class="row"><button id="pExp">プリセットを書き出す</button><button id="pImp">プリセットを読み込む</button></div>
+ <div class="row"><button id="pExp">プリセットと帳を書き出す</button><button id="pImp">読み込む</button></div>
  <input type="file" id="pFile" accept="application/json,.json" hidden>
- <div class="row"><button id="hClear" class="bad">履歴をすべて削除</button></div>
+ <div class="row"><button id="hTxt">履歴のプロンプトをテキストで保存</button><button id="hClear" class="bad">履歴をすべて削除</button></div>
  <p id="usage" class="mute"></p>
  <p class="mute">非公式のクライアントです。通信の形式はNovelAIの公開情報に基づいており、変更されると動かなくなることがあります。</p>
 </section>
+
 </main>
-<nav id="tabs"><button data-t="gen" class="on">生成</button><button data-t="his">履歴</button><button data-t="set">設定</button></nav>
+<nav id="tabs"><button data-t="gen" class="on">生成</button><button data-t="lab">工房</button><button data-t="batch">まとめ</button><button data-t="his">履歴</button><button data-t="set">設定</button></nav>
 <div id="view" hidden></div>
+<div id="sheet" hidden><div role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=s=>document.querySelector(s);
@@ -138,6 +183,21 @@ const LS={
  set(k,v){try{localStorage.setItem('nai.'+k,JSON.stringify(v))}catch(e){}}
 };
 const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const words=s=>s.split(/[,\n、]+/).map(x=>x.trim()).filter(Boolean);
+
+/* ---------- bottom sheet ---------- */
+function sheet(html){const s=$('#sheet');s.firstElementChild.innerHTML=html+'<div class="row" style="margin-top:14px"><button data-close>閉じる</button></div>';s.hidden=false;return s.firstElementChild}
+const closeSheet=()=>{$('#sheet').hidden=true};
+$('#sheet').onclick=e=>{if(e.target.id==='sheet'||e.target.closest('[data-close]'))closeSheet()};
+function form(title,fields,ok,label='決定'){
+ const el=sheet(`<h2 style="margin-top:0">${title}</h2><form class="col">${fields}<button class="pri">${label}</button></form>`);
+ el.querySelector('form').onsubmit=e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));closeSheet();ok(d)};
+ return el;
+}
+const field=(l,n,v='',type='text',extra='')=>`<label>${l}<input name="${n}" type="${type}" value="${esc(v)}" ${extra}></label>`;
+const pick=(l,n,v,opts)=>`<label>${l}<select name="${n}">${opts.map(([a,b])=>`<option value="${esc(a)}"${String(v)===String(a)?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('コピーしました')}catch(e){const el=sheet('<h2 style="margin-top:0">長押しでコピー</h2><textarea id="cp" rows="8"></textarea>');const a=el.querySelector('#cp');a.value=t;a.select()}}
 
 /* ---------- storage (IndexedDB) ---------- */
 let db=null;
@@ -164,7 +224,6 @@ function buildBody(s,seed,extra){
  }
  return {input:s.prompt,model:s.model,action:'generate',parameters:Object.assign(p,extra||{})};
 }
-/* the API answers with a zip that holds the PNG(s) */
 async function inflateRaw(u){return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
 async function extractImages(buf){
  const u=new Uint8Array(buf);
@@ -218,26 +277,208 @@ function apply(s){
  $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
  $('#steps').value=s.steps;$('#scale').value=s.scale;$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
  $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
+ tokens();
 }
+function check(s){
+ if(!s.prompt)return 'プロンプトを入力してください';
+ if(!s.model)return 'モデル名を入れてください';
+ if(!(s.w>=64&&s.h>=64))return 'サイズを確認してください';
+ if(s.extra.trim()){try{JSON.parse(s.extra)}catch(e){return '追加パラメータのJSONが正しくありません'}}
+ return '';
+}
+const extraOf=s=>s.extra.trim()?JSON.parse(s.extra):{};
 let saveT;
 function persistForm(){clearTimeout(saveT);saveT=setTimeout(()=>LS.set('form',collect()),400)}
 $('#p-gen').addEventListener('input',persistForm);
 $('#p-gen').addEventListener('change',persistForm);
 $('#size').addEventListener('change',()=>{$('#custom').hidden=$('#size').value!=='custom'});
 
+/* ---------- prompt tools: dictionary, translation, notation ---------- */
+const DICT_SRC=`髪:long hair=長い髪,ロングヘア;short hair=短い髪,ショートヘア;twintails=ツインテール;ponytail=ポニーテール;side ponytail=サイドポニー;braid=三つ編み,編み込み;bob cut=ボブ;bangs=前髪;ahoge=アホ毛;blonde hair=金髪;black hair=黒髪;brown hair=茶髪;silver hair=銀髪;white hair=白髪;pink hair=ピンク髪;blue hair=青髪;red hair=赤髪;messy hair=ぼさぼさ,乱れた髪;wavy hair=ウェーブ髪;hair ribbon=髪リボン;hair ornament=髪飾り
+目:blue eyes=青い目,青い瞳;red eyes=赤い目,赤い瞳;green eyes=緑の目;golden eyes=金色の目;purple eyes=紫の目;closed eyes=目を閉じる,閉じた目;heterochromia=オッドアイ;glowing eyes=光る目;half-closed eyes=半目,ジト目;sparkling eyes=きらきらした目
+表情:smile=笑顔,微笑み,にっこり;light smile=微笑;open mouth=口を開ける;blush=赤面,頬を赤らめる,照れ;crying=泣く,泣いている;tears=涙;angry=怒り,怒る;embarrassed=恥ずかしい;surprised=驚き,驚く;expressionless=無表情;serious=真剣;sleepy=眠い,眠そう;happy=嬉しい,幸せ;wink=ウインク;smirk=ニヤリ;pout=ふくれっ面
+服:school uniform=制服;serafuku=セーラー服;blazer=ブレザー;kimono=着物;yukata=浴衣;dress=ドレス,ワンピース;white dress=白いドレス;maid=メイド;swimsuit=水着;bikini=ビキニ;hoodie=パーカー;sweater=セーター;t-shirt=Tシャツ;skirt=スカート;pleated skirt=プリーツスカート;thighhighs=ニーソ,サイハイソックス;pantyhose=タイツ,パンスト;gloves=手袋;hat=帽子;glasses=眼鏡,メガネ;scarf=マフラー,スカーフ;ribbon=リボン;jacket=ジャケット;armor=鎧;cape=マント,ケープ;witch hat=魔女帽;choker=チョーカー;earrings=イヤリング,ピアス;necklace=ネックレス
+ポーズ:standing=立つ,立っている;sitting=座る,座っている;lying=寝転ぶ;walking=歩く;running=走る;jumping=ジャンプ;looking at viewer=こちらを見る,カメラ目線;looking away=目をそらす;looking back=振り返る;arms up=両手を上げる;hand on own chest=胸に手を当てる;holding hands=手をつなぐ;peace sign=ピース;waving=手を振る;hands in pockets=ポケットに手を入れる;head tilt=首をかしげる;umbrella=傘;holding umbrella=傘をさす,傘をさし,傘を持つ;holding flower=花を持つ;holding book=本を持つ
+構図:from side=横から;from behind=後ろから;from above=上から;from below=下から;upper body=上半身;full body=全身;portrait=ポートレート,顔アップ;close-up=クローズアップ;cowboy shot=膝上ショット;wide shot=引きの構図;dutch angle=斜めの構図
+背景:outdoors=屋外;indoors=屋内;city=街;street=通り;classroom=教室;bedroom=寝室;cafe=カフェ;library=図書館;rooftop=屋上;forest=森;field=野原;flower field=花畑;beach=ビーチ,砂浜;ocean=海;river=川;lake=湖;mountain=山;sky=空;cloud=雲;cityscape=街並み;shrine=神社;torii=鳥居;temple=寺;garden=庭;bridge=橋;train station=駅;railroad crossing=踏切;simple background=シンプルな背景;white background=白背景;gradient background=グラデーション背景;blurry background=背景ぼかし
+季節・天気:day=昼;night=夜;sunset=夕焼け,夕暮れ;sunrise=日の出;starry sky=星空;moon=月;full moon=満月;rain=雨;snow=雪;fog=霧;wind=風;thunderstorm=雷雨;cherry blossoms=桜;autumn leaves=紅葉;summer=夏;winter=冬;spring=春;autumn=秋;falling petals=舞う花びら;fireflies=蛍;fireworks=花火
+光・色:sunlight=日差し;backlighting=逆光;soft lighting=柔らかい光;dramatic lighting=ドラマチックな光;rim light=リムライト;lens flare=レンズフレア;bokeh=ボケ;depth of field=被写界深度;glowing=光る;neon lights=ネオン;shadow=影;light rays=光の筋,木漏れ日;colorful=カラフル;monochrome=モノクロ;pastel colors=パステルカラー;vivid colors=鮮やかな色;warm colors=暖色;cool colors=寒色
+画質:masterpiece=傑作;best quality=最高品質;highres=高解像度;absurdres=超高解像度;detailed=精細;official art=公式アート風;illustration=イラスト;anime=アニメ調;sketch=スケッチ;watercolor=水彩;oil painting=油絵;flat color=フラットカラー;lineart=線画;no humans=人物なし;solo=ソロ,1人;1girl=女の子,少女,女性;1boy=男の子,少年,男性;2girls=女の子2人,少女2人;multiple girls=複数の女の子
+ネガ:lowres=低解像度;bad anatomy=崩れた体;bad hands=おかしな手;extra fingers=指が多い;missing fingers=指が足りない;blurry=ぼやけ;worst quality=最低品質;jpeg artifacts=JPEGノイズ;watermark=透かし;signature=署名;text=文字;cropped=見切れ;username=ユーザー名`;
+const DICT=[];for(const line of DICT_SRC.split('\n')){const k=line.indexOf(':'),cat=line.slice(0,k);for(const e of line.slice(k+1).split(';')){const[en,jp]=e.split('=');if(en&&jp)DICT.push({cat,en:en.trim(),jp:jp.split(',').map(s=>s.trim())})}}
+const DCATS=[...new Set(DICT.map(e=>e.cat))];
+const SCENES=[['雨の夜','rain, night, city lights, wet street, reflection, umbrella'],['夏の海','summer, beach, ocean, blue sky, clouds, sunlight'],['放課後の教室','classroom, indoors, sunset, window, warm colors, orange sky'],['桜並木','cherry blossoms, falling petals, spring, outdoors, soft lighting'],['雪の街','snow, winter, night, street, falling snow, streetlight, scarf'],['夕暮れの屋上','rooftop, sunset, wind, orange sky, cityscape, backlighting'],['星空の丘','starry sky, night, hill, field, moon, scenery'],['森の木漏れ日','forest, sunlight, light rays, trees, nature'],['夏祭り','festival, night, yukata, fireworks, lanterns, summer'],['カフェの午後','cafe, indoors, window, sitting, warm colors, depth of field']];
+const COL={'黒':'black','白':'white','赤':'red','青':'blue','緑':'green','黄':'yellow','金':'blonde','銀':'silver','ピンク':'pink','紫':'purple','茶':'brown','オレンジ':'orange','水色':'light blue','灰':'grey','グレー':'grey'};
+const NOUN={'髪':'hair','目':'eyes','瞳':'eyes','ドレス':'dress','ワンピース':'dress','スカート':'skirt','リボン':'ribbon','帽子':'hat','制服':'school uniform','着物':'kimono','水着':'swimsuit','傘':'umbrella'};
+const byLen=a=>a.slice().sort((x,y)=>y.length-x.length);
+function jp2en(s){
+ const mask=new Array(s.length).fill(false),hits=[];
+ const take=(p,len,en)=>{for(let k=p;k<p+len;k++)if(mask[k])return;for(let k=p;k<p+len;k++)mask[k]=true;hits.push({p,en})};
+ const re=new RegExp('('+byLen(Object.keys(COL)).join('|')+')(?:い|色の|色|っぽい|の)?('+byLen(Object.keys(NOUN)).join('|')+')','g');
+ let m;while((m=re.exec(s))){const col=m[1]==='金'&&(m[2]==='目'||m[2]==='瞳')?'golden':COL[m[1]];take(m.index,m[0].length,col+' '+NOUN[m[2]])}
+ const terms=[];for(const e of DICT)for(const j of e.jp)terms.push({j,en:e.en});
+ terms.sort((a,b)=>b.j.length-a.j.length);
+ for(const{j,en}of terms){let p=s.indexOf(j);while(p>=0){take(p,j.length,en);p=s.indexOf(j,p+1)}}
+ hits.sort((a,b)=>a.p-b.p);
+ const out=[...new Set(hits.map(h=>h.en))];
+ let rest='';for(let i=0;i<s.length;i++)rest+=mask[i]?' ':s[i];
+ const left=[];
+ for(const w of rest.split(/[\sのをにはがでともやへ、。，,・「」!！?？]+/)){
+  const t=w.replace(/(している|していて|ている|いる|ある|です|ます|する|した|して|った|い|な)$/,'').trim();
+  if(!t||/^[぀-ゟ]$/.test(t))continue;
+  if(/^[A-Za-z0-9' _-]+$/.test(t))out.push(t.replace(/_/g,' ').toLowerCase());else left.push(t);
+ }
+ return{out:[...new Set(out)],left:[...new Set(left)]};
+}
+const normTag=t=>t.trim().replace(/[(){}\[\]]/g,'').replace(/:\s*-?\d*\.?\d+\s*$/,'').replace(/^-?\d*\.?\d+::/,'').replace(/::$/,'').replace(/_/g,' ').trim().toLowerCase();
+const en2jp=s=>words(s).map(normTag).filter(Boolean).map(t=>{const e=DICT.find(x=>x.en===t);return[t,e?e.jp[0]:'']});
+/* notation: SD (word:1.2) / NovelAI {} [] and 1.2::word:: */
+const BR={sd:{'(':[')',1.1],'[':[']',1/1.1]},nai:{'{':['}',1.05],'[':[']',1/1.05]}};
+function parseW(s,mode){
+ const map=BR[mode],segs=[],stack=[];let buf='';
+ const flush=()=>{if(buf){segs.push({t:buf,f:stack.slice()});buf=''}};
+ for(let i=0;i<s.length;i++){
+  const c=s[i];
+  if(c==='\\'&&i+1<s.length){buf+=c+s[++i];continue}
+  if(mode==='nai'&&/[-\d.]/.test(c)){
+   const m=/^(-?\d+(?:\.\d+)?|-?\.\d+)::/.exec(s.slice(i));
+   if(m){flush();let j=s.indexOf('::',i+m[0].length);if(j<0)j=s.length;segs.push({t:s.slice(i+m[0].length,j),f:[{w:+m[1]}]});i=j+1;continue}
+  }
+  if(map[c]){flush();stack.push({close:map[c][0],w:map[c][1]});continue}
+  if(stack.length&&c===stack[stack.length-1].close){
+   const top=stack[stack.length-1];
+   if(mode==='sd'&&c===')'){const m=/^([\s\S]*?):\s*(-?\d*\.?\d+)\s*$/.exec(buf);if(m){buf=m[1];top.w=+m[2]}}
+   flush();stack.pop();continue;
+  }
+  buf+=c;
+ }
+ flush();return segs;
+}
+const rw=x=>Math.round(x*100)/100;
+function fmtW(segs,out){
+ let r='';
+ for(const g of segs){
+  const w=rw(g.f.reduce((a,x)=>a*x.w,1));let t=g.t;
+  if(out!=='sd')t=t.replace(/\\([()\[\]])/g,'$1');
+  const core=t.trim();
+  if(Math.abs(w-1)<.005||!core){r+=t;continue}
+  const lead=t.match(/^\s*/)[0],trail=t.match(/\s*$/)[0];
+  if(out==='sd')r+=lead+'('+core+':'+w+')'+trail;
+  else if(out==='nai4')r+=lead+w+'::'+core+'::'+trail;
+  else{const n=Math.round(Math.log(w)/Math.log(1.05));r+=lead+(n>0?'{'.repeat(n)+core+'}'.repeat(n):n<0?'['.repeat(-n)+core+']'.repeat(-n):core)+trail}
+ }
+ return r;
+}
+function convert(s,from,to){
+ if(!s.trim()||from===to)return s;
+ const segs=parseW(s,from);
+ if(from==='nai'&&to==='sd')for(const g of segs)g.t=g.t.replace(/([()])/g,'\\$1');
+ return fmtW(segs,to);
+}
+function tokEst(s){
+ const t=s.replace(/<[^>]*>/g,' ').replace(/-?\d*\.?\d+::/g,' ').replace(/::/g,' ').replace(/:\s*-?\d*\.?\d+(?=\))/g,'').replace(/[(){}\[\]\\]/g,' ');
+ let n=0;for(const x of t.match(/[A-Za-z0-9']+|[^\sA-Za-z0-9']/g)||[])n+=/^[A-Za-z0-9']+$/.test(x)?Math.max(1,Math.ceil(x.length/6)):1;
+ return n;
+}
+function tokens(){$('#tp').textContent='約'+tokEst($('#prompt').value)+' tokens';$('#tn').textContent='約'+tokEst($('#negative').value)+' tokens'}
+$('#prompt').addEventListener('input',tokens);$('#negative').addEventListener('input',tokens);
+$('#cv').onclick=()=>{
+ const f=$('#cf').value,t=$('#ct').value;if(f===t)return toast('書式が同じです');
+ $('#prompt').value=convert($('#prompt').value,f,t);$('#negative').value=convert($('#negative').value,f,t);
+ tokens();persistForm();toast('変換しました');
+};
+function addTo(neg,t){
+ const el=$(neg?'#negative':'#prompt');
+ el.value=el.value.trim()?el.value.replace(/[,、\s]+$/,'')+', '+t.trim():t.trim();
+ el.dispatchEvent(new Event('input',{bubbles:true}));toast((neg?'ネガティブ':'プロンプト')+'に追加しました');
+}
+function replaceIn(neg,t){const el=$(neg?'#negative':'#prompt');el.value=t.trim();el.dispatchEvent(new Event('input',{bubbles:true}));toast((neg?'ネガティブ':'プロンプト')+'を置き換えました')}
+
+/* ---------- image metadata import ---------- */
+const dec=new TextDecoder,lat=new TextDecoder('latin1');
+const ascii=(u,a,n)=>lat.decode(u.subarray(a,a+n));
+async function inflate(u,fmt){return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream(fmt))).arrayBuffer())}
+async function pngText(blob){
+ const out={};let p=8;
+ while(p+8<=blob.size){
+  const h=new Uint8Array(await blob.slice(p,p+8).arrayBuffer()),len=new DataView(h.buffer).getUint32(0),type=ascii(h,4,4);
+  if(type==='IEND')break;
+  if(/^(tEXt|zTXt|iTXt)$/.test(type)&&len<8e6){
+   const d=new Uint8Array(await blob.slice(p+8,p+8+len).arrayBuffer());
+   try{
+    const z=d.indexOf(0),key=ascii(d,0,z);
+    if(type==='tEXt')out[key]=dec.decode(d.subarray(z+1));
+    else if(type==='zTXt')out[key]=dec.decode(await inflate(d.subarray(z+2),'deflate'));
+    else{const comp=d[z+1];let i=d.indexOf(0,z+3);i=d.indexOf(0,i+1);const body=d.subarray(i+1);out[key]=dec.decode(comp?await inflate(body,'deflate'):body)}
+   }catch(e){}
+  }
+  p+=12+len;
+ }
+ return out;
+}
+/* NovelAI stealth pnginfo: bits in the alpha channel, column by column */
+async function stealth(bmp){
+ const w=bmp.width,h=bmp.height;if(w*h>2e7)return{};
+ const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0);
+ const a=x.getImageData(0,0,w,h).data;let pos=0;
+ const byte=()=>{let b=0;for(let i=0;i<8;i++,pos++){const col=Math.floor(pos/h),row=pos%h;b=(b<<1)|(col<w?a[(row*w+col)*4+3]&1:0)}return b};
+ const bytes=n=>Uint8Array.from({length:n},byte);
+ if(dec.decode(bytes(15))!=='stealth_pngcomp')return{};
+ const len=new DataView(bytes(4).buffer).getUint32(0)/8;if(!(len>0&&len<w*h/8))return{};
+ return JSON.parse(dec.decode(await inflate(bytes(len),'gzip')));
+}
+function parseMeta(t){
+ const m={prompt:'',negative:'',seed:'',steps:'',sampler:'',cfg:''};
+ const json=s=>{try{return JSON.parse(s)}catch(e){return null}},s=v=>v==null?'':String(v);
+ const nai=json(t.Comment);
+ if(nai&&(nai.prompt!=null||nai.uc!=null||nai.v4_prompt)){
+  const v4=p=>p?.caption?[p.caption.base_caption,...(p.caption.char_captions||[]).map(c=>c.char_caption)].filter(Boolean).join('\n'):'';
+  m.prompt=v4(nai.v4_prompt)||s(nai.prompt||t.Description);m.negative=v4(nai.v4_negative_prompt)||s(nai.uc);
+  m.seed=s(nai.seed);m.steps=s(nai.steps);m.sampler=s(nai.sampler);m.cfg=s(nai.scale);return m;
+ }
+ const p=t.parameters||(/Steps:\s*\d/.test(t.Comment||'')?t.Comment:'');
+ if(p&&!p.trim().startsWith('{')){
+  const i=p.lastIndexOf('\nSteps:'),body=i>=0?p.slice(0,i):p,set=i>=0?p.slice(i+1):'';
+  const [a,b='']=body.split(/\nNegative prompt:\s?/);m.prompt=a.trim();m.negative=b.trim();
+  const f=k=>(set.match(new RegExp('(?:^|, )'+k+': ([^,\\n]*)'))||[])[1]||'';
+  m.steps=f('Steps');m.cfg=f('CFG scale');m.seed=f('Seed');return m;
+ }
+ m.prompt=s(t.Description);return m;
+}
+$('#impBtn').onclick=()=>$('#impFile').click();
+$('#impFile').onchange=async e=>{
+ const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{
+  const head=new Uint8Array(await f.slice(0,8).arrayBuffer());
+  if(!(head[0]===137&&head[1]===80))return toast('PNG画像だけ対応しています');
+  let bmp=null;try{bmp=await createImageBitmap(f,{premultiplyAlpha:'none',colorSpaceConversion:'none'})}catch(x){}
+  let t=await pngText(f);
+  if(!t.parameters&&!t.Comment&&bmp){try{t={...t,...await stealth(bmp)}}catch(x){}}
+  const m=parseMeta(t);
+  if(!m.prompt&&!m.negative){bmp&&bmp.close&&bmp.close();return toast('この画像には、読み取れる設定がありませんでした')}
+  const cur=collect(),s={...cur,prompt:m.prompt,negative:m.negative||cur.negative};
+  if(/^\d+$/.test(m.seed)){s.seed=m.seed;s.rseed=false}
+  if(+m.steps>0)s.steps=+m.steps;
+  if(+m.cfg>0)s.scale=+m.cfg;
+  if([...$('#sampler').options].some(o=>o.value===m.sampler))s.sampler=m.sampler;
+  if(bmp){s.w=bmp.width;s.h=bmp.height;bmp.close&&bmp.close()}
+  apply(s);persistForm();toast('設定を読み込みました（シードも同じです）');
+ }catch(x){toast('読み込めませんでした')}
+};
+
 /* ---------- generate ---------- */
-let busy=false,ctl=null,session=[];
+let busy=false,ctl=null;
 const rnd=()=>Math.floor(Math.random()*4294967295);
-function setBusy(b){busy=b;$('#gen').disabled=b;$('#stop').hidden=!b}
-function status(m,err){const s=$('#status');s.textContent=m;s.className=err?'err':'mute'}
+function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun'])$(id).disabled=b;for(const id of['#stop','#bstop'])$(id).hidden=!b}
+const stFn=el=>(m,err)=>{el.textContent=m;el.className='st '+(err?'err':'mute')};
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
  c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
  c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();
  return new Promise(r=>c.toBlob(r,'image/jpeg',.8));
 }
-async function keepRec(blob,s,seed){
- const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),createdAt:Date.now(),blob,thumb:null,fav:false,
+async function keepRec(blob,s,seed,label){
+ const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
   settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
@@ -249,101 +490,307 @@ async function prune(){
   for(const r of old)await dbDel(r.id);
  }catch(e){}
 }
-function showResult(rec){
- const url=URL.createObjectURL(rec.blob);session.push(url);
- const d=document.createElement('div');d.className='card';
- d.innerHTML=`<img src="${url}" alt="生成画像"><div class="m mute">seed ${esc(rec.settings.seed)}・${rec.settings.w}×${rec.settings.h}</div><div class="b"><button data-a="open">開く</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
+function dropCard(c){if(c._u)URL.revokeObjectURL(c._u);c.remove()}
+function showResult(rec,box,append){
+ const url=URL.createObjectURL(rec.blob);
+ const d=document.createElement('div');d.className='card';d._u=url;
+ d.innerHTML=`<img src="${url}" alt="生成画像">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${rec.settings.w}×${rec.settings.h}</div><div class="b"><button data-a="open">開く</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
  d.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='open')openView(rec);else if(a==='save')saveImg(rec);
   else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}};
- $('#res').prepend(d);
- while($('#res').children.length>24){$('#res').lastElementChild.remove()}
+ if(append)box.append(d);else box.prepend(d);
+ while(!append&&box.children.length>24)dropCard(box.lastElementChild);
 }
-async function generate(){
- if(busy)return;
- const s=collect(),token=(LS.get('token','')||'').trim();
- if(!token){toast('先にトークンを設定してください');return go('set')}
- if(!s.prompt)return toast('プロンプトを入力してください');
- if(!s.model)return toast('モデル名を入れてください');
- if(!(s.w>=64&&s.h>=64))return toast('サイズを確認してください');
- let extra={};
- if(s.extra.trim()){try{extra=JSON.parse(s.extra)}catch(e){return toast('追加パラメータのJSONが正しくありません')}}
- if(s.w%64||s.h%64)toast('幅と高さは64の倍数がおすすめです');
- const base=/^\d+$/.test(s.seed)?+s.seed:null;
- setBusy(true);ctl=new AbortController();status('');
- let done=0;
- for(let i=0;i<s.count;i++){
+async function runJobs(jobs,box,st,append){
+ const token=(LS.get('token','')||'').trim();
+ if(!token){toast('先にトークンを設定してください');go('set');return}
+ if(jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
+ setBusy(true);ctl=new AbortController();st('');
+ let done=0,failed=false;
+ for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
-  const seed=(!s.rseed&&base!==null)?base+i:rnd();
-  status(`生成中 ${i+1}/${s.count}`);
+  const j=jobs[i];st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
   try{
-   const blobs=await requestImage(s,seed,extra,token,ctl.signal);
-   for(const b of blobs){showResult(await keepRec(b,s,seed));done++}
-  }catch(e){status(explain(e),e.name!=='AbortError');setBusy(false);loadAnlas().catch(()=>{});return}
-  if(i<s.count-1)await sleep(800);
+   const blobs=await requestImage(j.s,j.seed,j.extra,token,ctl.signal);
+   for(const b of blobs){showResult(await keepRec(b,j.s,j.seed,j.label),box,append);done++}
+  }catch(e){st(explain(e),e.name!=='AbortError');failed=true;break}
+  if(i<jobs.length-1)await sleep(800);
  }
- setBusy(false);status(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
+ setBusy(false);
+ if(!failed)st(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
  loadAnlas().catch(()=>{});
 }
+function seedJobs(s,extra,label){
+ const base=/^\d+$/.test(s.seed)?+s.seed:null,jobs=[];
+ for(let i=0;i<s.count;i++)jobs.push({s,extra,label,seed:(!s.rseed&&base!==null)?base+i:rnd()});
+ return jobs;
+}
+function generate(){
+ if(busy)return;
+ const s=collect(),err=check(s);if(err)return toast(err);
+ if(s.w%64||s.h%64)toast('幅と高さは64の倍数がおすすめです');
+ runJobs(seedJobs(s,extraOf(s),''),$('#res'),stFn($('#status')),false);
+}
 $('#gen').onclick=generate;
-$('#stop').onclick=()=>{ctl&&ctl.abort();status('停止しています…')};
+const stop=()=>{ctl&&ctl.abort()};
+$('#stop').onclick=stop;$('#bstop').onclick=stop;
+$('#toLab').onclick=()=>{LAB.sub='dict';go('lab')};
 
-/* ---------- save / view ---------- */
-async function saveImg(rec){
- const name=`nai_${rec.settings.seed}_${rec.id}.png`,file=new File([rec.blob],name,{type:rec.blob.type||'image/png'});
+/* ---------- A/B variations and queue ---------- */
+const MAXV=24;
+function expand(t){
+ const groups=[],parts=[];let last=0;
+ t.replace(/<([^<>|]*(?:\|[^<>|]*)+)>/g,(m,g,i)=>{parts.push(t.slice(last,i));groups.push(g.split('|').map(x=>x.trim()));last=i+m.length;return m});
+ parts.push(t.slice(last));
+ let combos=[[]];
+ for(const g of groups)combos=combos.flatMap(c=>g.map(x=>[...c,x]));
+ return combos.map(c=>({text:parts.reduce((a,p,i)=>a+p+(i<c.length?c[i]:''),''),label:c.join(' / ')}));
+}
+function bCount(){
+ const n=expand($('#btpl').value).length;
+ $('#bcount').textContent=n>1?n+'通り'+(n>MAXV?'（多すぎます。'+MAXV+'通りまで）':''):'入れ替え部分がありません';
+ LS.set('btpl',$('#btpl').value);
+}
+$('#btpl').addEventListener('input',bCount);
+$('#bLoad').onclick=()=>{$('#btpl').value=$('#prompt').value;bCount()};
+$('#bRun').onclick=()=>{
+ if(busy)return;
+ const s=collect();s.prompt=$('#btpl').value.trim();const err=check(s);if(err)return toast(err);
+ const v=expand(s.prompt);
+ if(v.length<2)return toast('「<青|赤>」のように、| で区切った部分を入れてください');
+ if(v.length>MAXV)return toast('組み合わせが多すぎます（'+MAXV+'通りまで）');
+ const same=$('#bsame').checked,base=/^\d+$/.test(s.seed)?+s.seed:rnd(),extra=extraOf(s);
+ const box=$('#bres');[...box.children].forEach(dropCard);
+ runJobs(v.map(x=>({s:{...s,prompt:x.text},extra,label:x.label,seed:same?base:rnd()})),box,stFn($('#bst')),true);
+};
+let QUEUE=LS.get('queue',[]);
+const saveQ=()=>LS.set('queue',QUEUE);
+function drawQ(){
+ $('#qlist').innerHTML=QUEUE.map((q,i)=>`<div class="lib"><div class="bar"><b class="mute" style="flex:1;overflow-wrap:anywhere">${i+1}. ${esc(q.s.prompt.slice(0,80))}</b><button data-q="${i}" class="chip bad">外す</button></div><div class="mute">${esc(q.s.model)}・${q.s.w}×${q.s.h}・${q.s.count}枚</div></div>`).join('')||'<p class="mute">キューは空です。</p>';
+}
+$('#qlist').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;QUEUE.splice(+b.dataset.q,1);saveQ();drawQ()};
+$('#qAdd').onclick=()=>{
+ const s=collect(),err=check(s);if(err)return toast(err);
+ if(QUEUE.length>=30)return toast('キューは30件までです');
+ QUEUE.push({id:nid(),s});saveQ();drawQ();toast('キューに追加しました（'+QUEUE.length+'件）');
+};
+$('#qClear').onclick=()=>{if(!QUEUE.length)return;if(!confirm('キューを空にしますか？'))return;QUEUE=[];saveQ();drawQ()};
+$('#qRun').onclick=()=>{
+ if(busy)return;if(!QUEUE.length)return toast('キューが空です');
+ const jobs=[];
+ try{for(const q of QUEUE)jobs.push(...seedJobs(q.s,extraOf(q.s),''))}catch(e){return toast('キュー内の追加パラメータが正しくありません')}
+ const box=$('#bres');[...box.children].forEach(dropCard);
+ runJobs(jobs,box,stFn($('#bst')),true);
+};
+
+/* ---------- save / share / view ---------- */
+async function saveBlob(blob,name){
+ const file=new File([blob],name,{type:blob.type||'image/png'});
  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
- const a=document.createElement('a');a.href=URL.createObjectURL(rec.blob);a.download=name;document.body.append(a);a.click();a.remove();
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+}
+const saveImg=rec=>saveBlob(rec.blob,`nai_${rec.settings.seed}_${rec.id}.png`);
+function wrapText(mc,t,maxW,maxLines){
+ const lines=[];
+ for(const para of String(t).split('\n')){let cur='';for(const ch of para){if(cur&&mc.measureText(cur+ch).width>maxW){lines.push(cur);cur=ch}else cur+=ch}lines.push(cur)}
+ if(lines.length>maxLines){lines.length=maxLines;lines[maxLines-1]=lines[maxLines-1].slice(0,-1)+'…'}
+ return lines;
+}
+function shareCard(rec){
+ const m=rec.settings;
+ form('共有カード',`<p class="mute">画像とプロンプトを1枚のPNGにまとめます。</p><label class="inline"><input type="checkbox" name="p" checked>プロンプトを入れる</label><label class="inline"><input type="checkbox" name="s" checked>設定（モデル・シードなど）を入れる</label><label class="inline"><input type="checkbox" name="n">ネガティブも入れる</label>`,async d=>{
+  toast('作成中');
+  let bmp;try{bmp=await createImageBitmap(rec.blob)}catch(e){return toast('画像を読み込めませんでした')}
+  const W=1080,P=48,iw=W-P*2,ih=Math.min(1500,Math.round(iw*bmp.height/bmp.width));
+  const fn='26px -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif',mc=document.createElement('canvas').getContext('2d');mc.font=fn;
+  const blocks=[];
+  if(d.p&&m.prompt)blocks.push(['PROMPT',m.prompt,14,'#e8ecf4']);
+  if(d.n&&m.negative)blocks.push(['NEGATIVE',m.negative,6,'#9aa5ba']);
+  if(d.s)blocks.push(['SETTINGS',[m.model,m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,m.sampler,'seed '+m.seed].join('   '),3,'#9aa5ba']);
+  for(const bl of blocks)bl.push(wrapText(mc,bl[1],iw,bl[2]));
+  const H=P+ih+28+blocks.reduce((a,bl)=>a+34+bl[4].length*38+22,0)+P-(blocks.length?0:28);
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  x.fillStyle='#141a26';x.fillRect(0,0,W,H);
+  const k=Math.min(iw/bmp.width,ih/bmp.height),dw=bmp.width*k,dh=bmp.height*k;
+  x.drawImage(bmp,P+(iw-dw)/2,P+(ih-dh)/2,dw,dh);bmp.close&&bmp.close();
+  let y=P+ih+28;x.textBaseline='top';
+  for(const[lab,,,col,lines]of blocks){
+   x.font='bold 20px sans-serif';x.fillStyle='#8f94ff';x.fillText(lab,P,y);y+=34;
+   x.font=fn;x.fillStyle=col;for(const l of lines){x.fillText(l,P,y);y+=38}y+=22;
+  }
+  const out=await new Promise(r=>c.toBlob(r,'image/png'));
+  if(!out)return toast('作成できませんでした');
+  saveBlob(out,`nai_card_${rec.id}.png`);
+ },'作成');
 }
 let viewUrl='';
 function openView(rec,after){
  const s=rec.settings;if(viewUrl)URL.revokeObjectURL(viewUrl);viewUrl=URL.createObjectURL(rec.blob);
  const v=$('#view');
- v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}</span></div><img src="${viewUrl}" alt="生成画像">
- <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button><button data-a="again">シードを変えて再生成</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div>
- <h2 style="margin-top:0">プロンプト</h2><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>
+ v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}${rec.label?'・'+esc(rec.label):''}</span></div><img src="${viewUrl}" alt="生成画像">
+ <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button><button data-a="again">シードを変えて再生成</button><button data-a="save">保存</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div>
+ <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>
  <p class="mute">${esc(s.model)}・${s.w}×${s.h}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>`;
  v.hidden=false;v.scrollTop=0;
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
   else if(a==='save')saveImg(rec);
+  else if(a==='card')shareCard(rec);
+  else if(a==='cp')copy(s.prompt);
+  else if(a==='keep'){libAddItem({title:(rec.label||s.prompt.split(',')[0]||'無題').slice(0,30),kind:'prompt',text:s.prompt,tags:[]});toast('帳に保存しました')}
   else if(a==='use'||a==='again'){apply({...s,rseed:a==='again',count:1});persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast('設定を読み込みました')}
   else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}
   else if(a==='del'){await dbDel(rec.id).catch(()=>{});v.hidden=true;if(after)after();toast('削除しました')}};
 }
 
 /* ---------- history ---------- */
-let hisUrls=[],hfav=false;
+let hisUrls=[],hfav=false,hsel=null,hList=[];
 async function renderHistory(){
  hisUrls.forEach(URL.revokeObjectURL);hisUrls=[];
  let all=[];try{all=await dbAll()}catch(e){}
+ const cnt=new Map;
+ for(const r of all)for(const t of new Set(words(r.settings.prompt).map(normTag).filter(Boolean)))cnt.set(t,(cnt.get(t)||0)+1);
+ const top=[...cnt].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,20);
+ $('#htags').innerHTML=top.map(([t,n])=>`<button class="chip" data-t="${esc(t)}">${esc(t)} <span class="mute">${n}</span></button>`).join('');
  const q=$('#hq').value.trim().toLowerCase();
- all=all.filter(r=>(!hfav||r.fav)&&(!q||r.settings.prompt.toLowerCase().includes(q))).sort((a,b)=>b.createdAt-a.createdAt);
- $('#hcount').textContent=all.length+'枚';
- $('#hgrid').innerHTML=all.map((r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}</button>`}).join('')||'<p class="mute" style="grid-column:1/-1">まだありません。</p>';
- $('#hgrid').onclick=e=>{const b=e.target.closest('[data-i]');if(b)openView(all[+b.dataset.i],renderHistory)};
+ hList=all.filter(r=>(!hfav||r.fav)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))).sort((a,b)=>b.createdAt-a.createdAt);
+ $('#hcount').textContent=hList.length+'枚'+(hsel?`（選択 ${hsel.size}）`:'');
+ $('#hgrid').innerHTML=hList.map((r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}</button>`}).join('')||'<p class="mute" style="grid-column:1/-1">まだありません。</p>';
+ $('#hbar').hidden=!hsel;$('#hsel').classList.toggle('on',!!hsel);
 }
+$('#hgrid').onclick=e=>{
+ const b=e.target.closest('[data-i]');if(!b)return;const r=hList[+b.dataset.i];
+ if(hsel){hsel.has(r.id)?hsel.delete(r.id):hsel.add(r.id);b.classList.toggle('sel');$('#hcount').textContent=hList.length+`枚（選択 ${hsel.size}）`}
+ else openView(r,renderHistory);
+};
+$('#htags').onclick=e=>{const b=e.target.closest('[data-t]');if(b){$('#hq').value=b.dataset.t;renderHistory()}};
 $('#hq').oninput=renderHistory;
 $('#hfav').onclick=()=>{hfav=!hfav;$('#hfav').classList.toggle('on',hfav);renderHistory()};
+$('#hsel').onclick=()=>{hsel=hsel?null:new Set;renderHistory()};
+$('#hall').onclick=()=>{if(!hsel)return;hList.forEach(r=>hsel.add(r.id));renderHistory()};
+$('#hdel').onclick=async()=>{
+ if(!hsel||!hsel.size)return toast('画像を選んでください');
+ if(!confirm(hsel.size+'枚を削除します。元に戻せません。'))return;
+ for(const id of hsel)await dbDel(id).catch(()=>{});hsel=null;renderHistory();toast('削除しました');
+};
+$('#hfv').onclick=async()=>{
+ if(!hsel||!hsel.size)return toast('画像を選んでください');
+ const rs=hList.filter(r=>hsel.has(r.id)),on=!rs.every(r=>r.fav);
+ for(const r of rs){r.fav=on;await dbPut(r).catch(()=>{})}renderHistory();
+};
+
+/* ---------- workshop (translation, dictionary, library, gacha) ---------- */
+const KINDS=[['prompt','プロンプト'],['negative','ネガティブ'],['char','キャラ'],['style','画風'],['scene','シーン']];
+const kindName=k=>(KINDS.find(x=>x[0]===k)||[0,k])[1];
+let LIB=LS.get('lib',null);
+if(!LIB){LIB=[{id:nid(),title:'基本ネガティブ（例）',kind:'negative',text:'lowres, bad anatomy, bad hands, extra fingers, worst quality, jpeg artifacts, signature, watermark, blurry',tags:[],fav:false}];LS.set('lib',LIB)}
+const saveLib=()=>LS.set('lib',LIB);
+function libAddItem(o){if(LIB.some(x=>x.text===o.text&&x.kind===o.kind))return;LIB.unshift({id:nid(),fav:false,...o});saveLib()}
+const LAB={sub:'dict',kind:'all',fq:'',dq:'',dc:'',g:['髪','目','表情','服','背景','光・色']};
+function renderLab(){
+ $('#labTabs').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.s===LAB.sub));
+ ({dict:subDict,lib:subLib,gacha:subGacha})[LAB.sub]($('#labBody'));
+}
+$('#labTabs').onclick=e=>{const s=e.target.dataset.s;if(s){LAB.sub=s;renderLab()}};
+function subDict(b){
+ b.innerHTML=`<h2 style="margin:0">日本語からタグを作る</h2><textarea id="ti" rows="3" placeholder="例：青い髪の女の子が雨の夜に傘をさして立っている"></textarea><div class="row"><select id="td" aria-label="向き"><option value="jp">日本語 → 英語タグ</option><option value="en">英語タグ → 日本語</option></select><button class="pri" id="tg">変換</button></div><div id="tr" class="col"></div>
+ <h2 style="margin:8px 0 0">タグ辞書</h2><input id="dq" type="search" placeholder="日本語か英語で検索（例：雨、smile）" aria-label="辞書を検索"><div class="row" id="dc" style="gap:6px"></div><div class="row" id="dl" style="gap:6px"></div>
+ <p class="mute">収録は代表的なタグだけです。載っていない語は「辞書にない語」として出るので、そのまま英語で足してください。タグをタップすると、生成タブのプロンプトに入ります（ネガ用のタグはネガティブに入ります）。</p>`;
+ let last=[];
+ const chips=a=>a.map(e=>`<button class="chip" data-en="${esc(e.en)}" data-neg="${e.cat==='ネガ'?1:''}">${esc(e.en)} <span class="mute">${esc(e.jp[0])}</span></button>`).join('');
+ const drawD=()=>{
+  const q=LAB.dq.trim().toLowerCase();
+  $('#dc').innerHTML=['',...DCATS].map(c=>`<button class="chip${LAB.dc===c?' on':''}" data-dc="${esc(c)}">${c||'すべて'}</button>`).join('');
+  const r=DICT.filter(e=>(!LAB.dc||e.cat===LAB.dc)&&(!q||e.en.includes(q)||e.jp.some(j=>j.toLowerCase().includes(q)))).slice(0,80);
+  $('#dl').innerHTML=chips(r)||'<p class="mute">見つかりません。</p>';
+ };
+ $('#dq').value=LAB.dq;drawD();
+ $('#dq').oninput=e=>{LAB.dq=e.target.value;drawD()};
+ b.onclick=e=>{const x=e.target.closest('button');if(!x)return;const d=x.dataset;
+  if(d.dc!==undefined){LAB.dc=d.dc;return drawD()}
+  if(d.en)return addTo(!!d.neg,d.en);
+  if(d.all)return addTo(false,last.join(', '));
+  if(d.cp)return copy(last.join(', '));
+  if(x.id==='tg'){
+   const s=$('#ti').value;if(!s.trim())return toast('文章を入力してください');
+   if($('#td').value==='jp'){
+    const r=jp2en(s);last=r.out;
+    $('#tr').innerHTML=(r.out.length?`<div class="row" style="gap:6px">${r.out.map(t=>`<button class="chip" data-en="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="row"><button class="pri" data-all="1">すべてプロンプトへ追加</button><button data-cp="1">コピー</button></div>`:'<p class="mute">辞書に合う語がありませんでした。</p>')+(r.left.length?`<p class="mute">辞書にない語：${r.left.map(esc).join(' / ')}</p>`:'');
+   }else{
+    const r=en2jp(s);
+    $('#tr').innerHTML=r.map(([t,j])=>`<div class="row" style="align-items:center"><b style="overflow-wrap:anywhere">${esc(t)}</b><span class="mute" style="flex:0 0 auto">→</span><span>${j?esc(j):'<span class="mute">辞書にありません</span>'}</span></div>`).join('')||'<p class="mute">タグが見つかりません。</p>';
+   }
+  }
+ };
+}
+function libForm(it,done){
+ form(it?'帳を編集':'帳に追加',field('名前','t',it?it.title:'','text','required')+pick('種類','k',it?it.kind:'prompt',KINDS)+`<label>内容<textarea name="x" rows="6" required>${esc(it?it.text:'')}</textarea></label>`+field('タグ（カンマ区切り）','g',it?it.tags.join(', '):''),
+ d=>{const o={title:d.t.trim(),kind:d.k,text:d.x,tags:[...new Set(words(d.g))]};if(it)Object.assign(it,o);else LIB.unshift({id:nid(),fav:false,...o});saveLib();done()},'保存');
+}
+function subLib(b){
+ b.innerHTML=`<div class="row"><button class="pri" data-new="1">追加</button><button data-from="p">今のプロンプトを保存</button><button data-from="n">今のネガティブを保存</button></div><input id="lq" type="search" placeholder="帳を検索" aria-label="帳を検索"><div class="row" id="lk" style="gap:6px"></div><div id="ll" class="col"></div>`;
+ $('#lq').value=LAB.fq;
+ const vis=()=>{const q=LAB.fq.toLowerCase();return LIB.filter(i=>(LAB.kind==='all'||(LAB.kind==='fav'?i.fav:i.kind===LAB.kind))&&(!q||(i.title+'\n'+i.text+'\n'+i.tags.join(' ')).toLowerCase().includes(q)))};
+ const draw=()=>{
+  $('#lk').innerHTML=[['all','すべて'],['fav','♥'],...KINDS].map(([k,l])=>`<button class="chip${LAB.kind===k?' on':''}" data-k="${k}">${l}</button>`).join('');
+  $('#ll').innerHTML=vis().map(i=>`<div class="lib"><div class="bar"><b style="flex:1;overflow-wrap:anywhere">${esc(i.title)}</b><span class="mute">${esc(kindName(i.kind))}</span><button data-a="fav" data-id="${i.id}" class="chip ${i.fav?'on':''}" aria-label="お気に入り">♥</button></div><pre>${esc(i.text)}</pre>${i.tags.length?`<div class="mute">${i.tags.map(esc).join(' / ')}</div>`:''}<div class="row" style="gap:6px"><button data-a="use" data-id="${i.id}" class="pri">${i.kind==='negative'?'ネガに追加':'プロンプトに追加'}</button><button data-a="rep" data-id="${i.id}">置き換え</button><button data-a="copy" data-id="${i.id}">コピー</button><button data-a="top" data-id="${i.id}">先頭へ</button><button data-a="up" data-id="${i.id}">↑</button><button data-a="down" data-id="${i.id}">↓</button><button data-a="bottom" data-id="${i.id}">末尾へ</button><button data-a="edit" data-id="${i.id}">編集</button><button data-a="del" data-id="${i.id}" class="bad">削除</button></div></div>`).join('')||`<p class="mute">${LIB.length?'条件に合うものがありません。':'まだ何もありません。「追加」で登録できます。'}</p>`;
+ };
+ draw();
+ $('#lq').oninput=e=>{LAB.fq=e.target.value;draw()};
+ b.onclick=e=>{const x=e.target.closest('button');if(!x)return;const d=x.dataset;
+  if(d.new)return libForm(null,draw);
+  if(d.from){const neg=d.from==='n',t=$(neg?'#negative':'#prompt').value.trim();if(!t)return toast('生成タブが空です');
+   return form('帳に保存',field('名前','t','','text','required')+(neg?'':pick('種類','k','prompt',KINDS.filter(a=>a[0]!=='negative'))),f=>{LIB.unshift({id:nid(),title:f.t.trim(),kind:neg?'negative':f.k,text:t,tags:[],fav:false});saveLib();draw();toast('帳に保存しました')},'保存')}
+  if(d.k){LAB.kind=d.k;return draw()}
+  if(!d.a)return;
+  const it=LIB.find(i=>i.id===d.id);if(!it)return;
+  const mv=dir=>{const v=vis(),p=v.indexOf(it),o=v[p+dir];if(!o)return;const a=LIB.indexOf(it),z=LIB.indexOf(o);LIB[a]=o;LIB[z]=it};
+  if(d.a==='use')addTo(it.kind==='negative',it.text);
+  else if(d.a==='rep')replaceIn(it.kind==='negative',it.text);
+  else if(d.a==='copy')copy(it.text);
+  else if(d.a==='fav'){it.fav=!it.fav;saveLib();draw()}
+  else if(d.a==='top'){LIB.splice(LIB.indexOf(it),1);LIB.unshift(it);saveLib();draw()}
+  else if(d.a==='bottom'){LIB.splice(LIB.indexOf(it),1);LIB.push(it);saveLib();draw()}
+  else if(d.a==='up'){mv(-1);saveLib();draw()}
+  else if(d.a==='down'){mv(1);saveLib();draw()}
+  else if(d.a==='edit')libForm(it,draw);
+  else if(d.a==='del')form('帳から削除しますか',`<p>「${esc(it.title)}」を削除します。</p>`,()=>{LIB=LIB.filter(i=>i!==it);saveLib();draw()},'削除');
+ };
+}
+function subGacha(b){
+ const sc=SCENES.concat(LIB.filter(i=>i.kind==='scene').map(i=>[i.title,i.text]));
+ b.innerHTML=`<h2 style="margin:0">シード付きシーン</h2><div class="row" style="gap:6px">${sc.map(([n],k)=>`<button class="chip" data-s="${k}">${esc(n)}</button>`).join('')}</div><p class="mute">タップすると、関連するタグがプロンプトに入ります。帳の「シーン」に登録したものも並びます。</p><h2 style="margin:8px 0 0">ガチャ</h2><div class="row" id="gc" style="gap:6px">${['髪','目','表情','服','ポーズ','構図','背景','季節・天気','光・色'].map(c=>`<label class="inline" style="flex:0 0 auto"><input type="checkbox" value="${c}"${LAB.g.includes(c)?' checked':''}>${c}</label>`).join('')}</div><label class="inline"><input type="checkbox" id="gq" checked>先頭に画質タグ（masterpiece, best quality）</label><div class="row"><button class="pri" id="gr">回す</button></div><textarea id="gt" rows="4" placeholder="結果がここに出ます。編集もできます"></textarea><div class="row"><button data-g="add">プロンプトへ追加</button><button data-g="set">プロンプトを置き換え</button><button data-g="copy">コピー</button></div>`;
+ $('#gc').onchange=()=>{LAB.g=[...$('#gc').querySelectorAll('input:checked')].map(i=>i.value)};
+ b.onclick=e=>{const x=e.target.closest('button');if(!x)return;const d=x.dataset;
+  if(d.s!==undefined)return addTo(false,sc[+d.s][1]);
+  if(x.id==='gr'){
+   if(!LAB.g.length)return toast('カテゴリを選んでください');
+   const out=[];if($('#gq').checked)out.push('masterpiece','best quality');
+   for(const c of LAB.g){const a=DICT.filter(e=>e.cat===c);if(a.length)out.push(a[Math.random()*a.length|0].en)}
+   $('#gt').value=out.join(', ');return;
+  }
+  if(d.g){const t=$('#gt').value.trim();if(!t)return toast('先に回してください');
+   if(d.g==='add')addTo(false,t);else if(d.g==='copy')copy(t);else replaceIn(false,t)}
+ };
+}
 
 /* ---------- presets ---------- */
 const getPresets=()=>LS.get('presets',{});
-function drawPresets(){const p=getPresets(),names=Object.keys(p);$('#presets').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">（まだありません）</option>'}
-$('#pSave').onclick=()=>{
- const cur=$('#presets').value,name=(window.prompt?window.prompt('プリセット名',cur||''):'');
- if(!name)return;const p=getPresets();p[name]=collect();LS.set('presets',p);drawPresets();$('#presets').value=name;toast('保存しました');
-};
+function drawPresets(){const names=Object.keys(getPresets());$('#presets').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">（まだありません）</option>'}
+$('#pSave').onclick=()=>form('プリセットの保存',field('名前','n',$('#presets').value||'','text','required'),d=>{const p=getPresets();p[d.n.trim()]=collect();LS.set('presets',p);drawPresets();$('#presets').value=d.n.trim();toast('保存しました')},'保存');
 $('#pLoad').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return toast('プリセットがありません');apply(p[n]);persistForm();toast('読み込みました')};
 $('#pDel').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return;if(!confirm('「'+n+'」を削除しますか'))return;delete p[n];LS.set('presets',p);drawPresets()};
-$('#pExp').onclick=()=>{
- const b=new Blob([JSON.stringify({app:'nai-studio',presets:getPresets()},null,1)],{type:'application/json'});
- const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='nai-studio-presets.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-};
+$('#pExp').onclick=()=>saveBlob(new Blob([JSON.stringify({app:'nai-studio',presets:getPresets(),lib:LIB},null,1)],{type:'application/json'}),'nai-studio-backup.json');
 $('#pImp').onclick=()=>$('#pFile').click();
 $('#pFile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
- try{const d=JSON.parse(await f.text());if(d.app!=='nai-studio'||typeof d.presets!=='object')throw 0;const p={...getPresets(),...d.presets};LS.set('presets',p);drawPresets();toast('読み込みました')}
- catch(x){toast('このアプリのプリセットではありません')}
+ try{
+  const d=JSON.parse(await f.text());if(d.app!=='nai-studio')throw 0;
+  if(d.presets&&typeof d.presets==='object'){LS.set('presets',{...getPresets(),...d.presets});drawPresets()}
+  if(Array.isArray(d.lib)){const ids=new Set(LIB.map(i=>i.id));for(const i of d.lib)if(i&&i.id&&!ids.has(i.id)&&typeof i.text==='string')LIB.push({id:String(i.id),title:String(i.title||'無題'),kind:String(i.kind||'prompt'),text:i.text,tags:Array.isArray(i.tags)?i.tags.map(String):[],fav:!!i.fav});saveLib()}
+  toast('読み込みました');
+ }catch(x){toast('このアプリのバックアップではありません')}
 };
 
 /* ---------- settings / tabs ---------- */
@@ -369,11 +816,19 @@ for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListe
 $('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
 $('#defneg').addEventListener('change',()=>LS.set('defneg',$('#defneg').value));
 $('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。'))return;await dbClear().catch(()=>{});toast('削除しました');renderHistory()};
+$('#hTxt').onclick=async()=>{
+ let all=[];try{all=await dbAll()}catch(e){}
+ if(!all.length)return toast('履歴がありません');
+ all.sort((a,b)=>b.createdAt-a.createdAt);
+ const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${r.settings.model}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  sampler: ${r.settings.sampler}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
+ saveBlob(new Blob([txt],{type:'text/plain'}),'nai-prompts.txt');
+};
 async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
 function go(t){
- for(const k of['gen','his','set'])$('#p-'+k).hidden=k!==t;
+ for(const k of['gen','lab','batch','his','set'])$('#p-'+k).hidden=k!==t;
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
- if(t==='his')renderHistory();if(t==='set')usage();scrollTo(0,0);
+ if(t==='his')renderHistory();if(t==='set')usage();if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ()}
+ scrollTo(0,0);
 }
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
 
@@ -383,6 +838,7 @@ $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
  apply(f||{...DEF,...(neg!=null?{negative:neg}:{})});
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
  $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
+ $('#btpl').value=LS.get('btpl','');
  drawPresets();loadAnlas().catch(()=>{});
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
