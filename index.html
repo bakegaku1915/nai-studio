@@ -121,6 +121,15 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
    <p class="mute">情報抽出度：画像からどれだけ細かく読み取るか（下げると雰囲気だけ）。参照強度：生成にどれだけ強く効かせるか。<br>V4以降は、画像を初めて使うとき（情報抽出度を変えたときも）に1枚あたり2 Anlasの変換料がかかります。変換結果はこの端末に保存するので、同じ設定なら次からは無料です。5枚以上を同時に使うと、生成ごとに追加のAnlasがかかります。</p>
   </div>
  </details>
+ <details id="cbox"><summary>キャラクター参照（Precise Reference）<span id="csum" class="mute" style="margin-left:8px"></span></summary>
+  <div class="col" style="margin-top:8px">
+   <p class="mute">参考画像のキャラの見た目や画風を、生成する画像に引き継ぎます。V4.5とV5で使えます。ポーションとは同時に使えません。</p>
+   <div id="clist" class="col"></div>
+   <div class="row"><button id="cAdd" class="pri">画像を追加</button></div>
+   <input type="file" id="cFile" accept="image/*" multiple hidden>
+   <p class="mute">種類：「キャラ」は見た目だけ、「画風」は描き方だけ、「キャラと画風」は両方を引き継ぎます。<br>強度：どれだけ強く効かせるか。忠実度：どれだけ正確に写すか（下げると自由度が上がります）。<br>使うと、生成ごとに追加のAnlasがかかります。</p>
+  </div>
+ </details>
  <details><summary>追加パラメータ（JSON）</summary>
   <p class="mute">ここに書いた項目は、リクエストのparametersに上書きで入ります。例：{"cfg_rescale":0.2}　モデルの仕様が変わったとき用です。</p>
   <textarea id="extra" spellcheck="false" style="min-height:72px;font-family:ui-monospace,monospace;font-size:13px"></textarea>
@@ -286,7 +295,7 @@ function explain(e){
 function collect(){
  const sz=$('#size').value;let w,h;
  if(sz==='custom'){w=+$('#cw').value;h=+$('#ch').value}else[w,h]=sz.split('x').map(Number);
- return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked};
+ return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid}))};
 }
 function apply(s,withVibes){
  s={...DEF,...s};$('#vnorm').checked=s.vnorm!==false;
@@ -296,7 +305,7 @@ function apply(s,withVibes){
  $('#steps').value=s.steps;$('#scale').value=s.scale;$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
  $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
  tokens();
- return withVibes?applyVibes(s.vibes):0;
+ return withVibes?applyVibes(s.vibes)+applyCrefs(s.crefs):0;
 }
 function check(s){
  if(!s.prompt)return 'プロンプトを入力してください';
@@ -304,6 +313,10 @@ function check(s){
  if(!(s.w>=64&&s.h>=64))return 'サイズを確認してください';
  if(s.extra.trim()){try{JSON.parse(s.extra)}catch(e){return '追加パラメータのJSONが正しくありません'}}
  if((s.vibes||[]).length>16)return 'ポーションは16枚までです';
+ if((s.crefs||[]).length){
+  if((s.vibes||[]).length)return 'ポーションとキャラクター参照は同時に使えません。どちらかのチェックを外してください';
+  if(!/diffusion-(4-5|[5-9])/.test(s.model))return 'キャラクター参照はV4.5かV5のモデルで使えます';
+ }
  return '';
 }
 const extraOf=s=>s.extra.trim()?JSON.parse(s.extra):{};
@@ -507,7 +520,7 @@ async function prepImage(blob){
  t.getContext('2d').drawImage(c,0,0,t.width,t.height);
  return {src,thumb:await new Promise(r=>t.toBlob(r,'image/jpeg',.8))};
 }
-async function loadVibes(){try{VIBES=(await tx('readonly',s=>s.getAll(),'vibe')).sort((a,b)=>a.at-b.at)}catch(e){VIBES=[]}drawVibes()}
+async function loadVibes(){let all=[];try{all=(await tx('readonly',s=>s.getAll(),'vibe')).sort((a,b)=>a.at-b.at)}catch(e){}VIBES=all.filter(v=>v.kind!=='cref');CREFS=all.filter(v=>v.kind==='cref');drawVibes();drawCrefs()}
 function vStatus(v){
  const m=$('#model').value.trim();
  if(!isV4(m))return v.src?'V3：変換なしでそのまま使えます':'元画像がないため、V3では使えません';
@@ -588,7 +601,7 @@ function applyVibes(list){
  drawVibes();
  return list.filter(x=>!VIBES.some(v=>v.id===x.id)).length;
 }
-$('#model').addEventListener('change',()=>drawVibes());
+$('#model').addEventListener('change',()=>{drawVibes();drawCrefs()});
 async function encodeVibe(blob,ie,model,token,signal){
  const r=await fetch(apiUrl('image','/ai/encode-vibe'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image:await b64(blob),information_extracted:+ie2(ie),model}),signal});
  if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
@@ -636,6 +649,74 @@ async function vibeParams(s,token,signal,st,say){
  st.memo.set(memoKey,p);
  return p;
 }
+/* ---------- キャラクター参照（Precise Reference） ---------- */
+// ポーションと同じ保存先に kind:'cref' で保存：{id,kind,name,img(枠に収めたPNG),thumb,type,str,fid,on,at}
+let CREFS=[],cUrls=[];
+const CTYPE={'character':'キャラ','style':'画風','character&style':'キャラと画風'};
+async function prepRef(blob){
+ const bmp=await createImageBitmap(blob),r=bmp.width/bmp.height;
+ const [W,H]=r<0.85?[1024,1536]:r>1.18?[1536,1024]:[1472,1472];
+ const k=Math.min(W/bmp.width,H/bmp.height),w=Math.round(bmp.width*k),hh=Math.round(bmp.height*k);
+ const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+ g.fillStyle='#000';g.fillRect(0,0,W,H);g.drawImage(bmp,Math.round((W-w)/2),Math.round((H-hh)/2),w,hh);
+ const t=document.createElement('canvas'),tk=160/Math.min(bmp.width,bmp.height);t.width=Math.max(1,Math.round(bmp.width*tk));t.height=Math.max(1,Math.round(bmp.height*tk));
+ const tg=t.getContext('2d');tg.fillStyle='#fff';tg.fillRect(0,0,t.width,t.height);tg.drawImage(bmp,0,0,t.width,t.height);bmp.close&&bmp.close();
+ return {img:await new Promise(r=>c.toBlob(r,'image/png')),thumb:await new Promise(r=>t.toBlob(r,'image/jpeg',.8))};
+}
+function cSum(){const on=CREFS.filter(c=>c.on).length;$('#csum').textContent=CREFS.length?`${on}枚使用中`:''}
+function drawCrefs(){
+ cUrls.forEach(URL.revokeObjectURL);cUrls=[];cSum();
+ $('#clist').innerHTML=CREFS.map(c=>{const u=c.thumb?URL.createObjectURL(c.thumb):'';if(u)cUrls.push(u);
+  return `<div class="lib" data-c="${esc(c.id)}"><div class="vb">${u?`<img src="${u}" alt="">`:'<img alt="">'}<label class="inline" style="flex:1;min-width:0"><input type="checkbox" data-k="on"${c.on?' checked':''}><span style="overflow-wrap:anywhere">${esc(c.name)}</span></label></div>
+  <label>種類<select data-k="type">${Object.entries(CTYPE).map(([a,b])=>`<option value="${a}"${c.type===a?' selected':''}>${b}</option>`).join('')}</select></label>
+  <label><span class="bar"><span style="flex:1">強度</span><b data-o="str">${ie2(c.str)}</b></span><input type="range" min="0" max="1" step="0.01" value="${ie2(c.str)}" data-k="str" aria-label="強度"></label>
+  <label><span class="bar"><span style="flex:1">忠実度</span><b data-o="fid">${ie2(c.fid)}</b></span><input type="range" min="0" max="1" step="0.01" value="${ie2(c.fid)}" data-k="fid" aria-label="忠実度"></label>
+  <div class="bar"><span style="flex:1"></span><button class="chip" data-k="ren">名前</button><button class="chip bad" data-k="del">削除</button></div></div>`}).join('')||'<p class="mute">まだありません。「画像を追加」からキャラの画像を選んでください。</p>';
+}
+const cOf=el=>{const d=el.closest('[data-c]');return d&&CREFS.find(c=>c.id===d.dataset.c)};
+$('#clist').addEventListener('input',e=>{const k=e.target.dataset.k,c=cOf(e.target);if(!c||(k!=='str'&&k!=='fid'))return;
+ c[k]=+e.target.value;e.target.closest('[data-c]').querySelector(`[data-o="${k}"]`).textContent=ie2(c[k]);vSaveLater(c);persistForm()});
+$('#clist').addEventListener('change',e=>{const k=e.target.dataset.k,c=cOf(e.target);if(!c)return;
+ if(k==='on'){c.on=e.target.checked;if(c.on&&VIBES.some(v=>v.on))toast('ポーションとは同時に使えません。生成前にポーションのチェックを外してください')}
+ else if(k==='type')c.type=e.target.value;else return;
+ vSaveLater(c);persistForm();cSum()});
+$('#clist').addEventListener('click',async e=>{const b=e.target.closest('button[data-k]'),c=b&&cOf(b);if(!c)return;
+ if(b.dataset.k==='del'){if(!confirm(`「${c.name}」を削除しますか？`))return;await vDel(c.id).catch(()=>{});CREFS=CREFS.filter(x=>x!==c);drawCrefs();persistForm()}
+ else if(b.dataset.k==='ren')form('名前を変える',field('名前','n',c.name,'text','required maxlength="60"'),d=>{c.name=d.n.trim()||c.name;vPut(c).catch(()=>{});drawCrefs();persistForm()},'変更');
+});
+$('#cAdd').onclick=()=>$('#cFile').click();
+$('#cFile').onchange=async e=>{
+ const fs=[...e.target.files];e.target.value='';let n=0;
+ for(const f of fs){
+  if(CREFS.length>=30){toast('キャラクター参照は30枚まで保存できます');break}
+  try{const {img,thumb}=await prepRef(f);const c={id:nid(),kind:'cref',name:(f.name||'画像').replace(/\.[^.]+$/,'').slice(0,60)||'画像',img,thumb,type:'character&style',str:1,fid:1,on:!CREFS.some(x=>x.on),at:Date.now()+n};
+   await vPut(c);CREFS.push(c);n++}catch(x){toast('読み込めない画像がありました')}
+ }
+ drawCrefs();persistForm();if(n){$('#cbox').open=true;toast(`キャラクター参照を${n}枚追加しました`+(VIBES.some(v=>v.on)&&CREFS.some(c=>c.on)?'（ポーションとは同時に使えません）':''))}
+};
+function applyCrefs(list){
+ if(!Array.isArray(list))return 0;
+ const m=new Map(list.map(x=>[x.id,x]));
+ for(const c of CREFS){const x=m.get(c.id),on=!!x;if(c.on!==on||x&&(c.type!==x.type||c.str!==x.str||c.fid!==x.fid)){c.on=on;if(x){c.type=x.type;c.str=+x.str;c.fid=+x.fid}vPut(c).catch(()=>{})}}
+ drawCrefs();
+ return list.filter(x=>!CREFS.some(c=>c.id===x.id)).length;
+}
+async function crefParams(s,st){
+ const list=(s.crefs||[]).map(x=>({x,c:CREFS.find(y=>y.id===x.id)}));
+ if(!list.length)return {};
+ for(const{x,c}of list)if(!c)throw new Error(`キャラクター参照「${x.name||''}」は削除されています。「生成」タブで確認してください`);
+ const mk='cref'+JSON.stringify(s.crefs);
+ if(st.memo.has(mk))return st.memo.get(mk);
+ const p={
+  director_reference_images:await Promise.all(list.map(({c})=>b64(c.img))),
+  director_reference_descriptions:list.map(({x})=>({caption:{base_caption:x.type,char_captions:[]},legacy_uc:false})),
+  director_reference_information_extracted:list.map(()=>1),
+  director_reference_strength_values:list.map(({x})=>+ie2(x.str)),
+  director_reference_secondary_strength_values:list.map(({x})=>+ie2(1-x.fid))
+ };
+ st.memo.set(mk,p);return p;
+}
+
 const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/api/user/...：Anlas確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/ai\\/([a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/ai/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const url = target(new URL(req.url).pathname);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
 function workerSheet(auto){
  const el=sheet(`<h2 style="margin-top:0">中継サーバーの更新</h2>
@@ -667,7 +748,7 @@ async function makeThumb(blob){
 }
 async function keepRec(blob,s,seed,label){
  const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
-  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false}};
+  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[]}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
@@ -713,7 +794,7 @@ async function runJobs(jobs,box,st,append){
   try{
    const vp=await vibeParams(j.s,token,ctl.signal,vst,m=>st(m+`（${i+1}/${jobs.length}）`));
    if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
-   const blobs=await requestImage(j.s,j.seed,{...vp,...(j.extra||{})},token,ctl.signal);
+   const blobs=await requestImage(j.s,j.seed,{...vp,...(await crefParams(j.s,vst)),...(j.extra||{})},token,ctl.signal);
    for(const b of blobs){showResult(await keepRec(b,j.s,j.seed,j.label),box,append);done++}
   }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
   if(i<jobs.length-1)await sleep(800);
@@ -835,7 +916,7 @@ function openView(rec,after){
  v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}${rec.label?'・'+esc(rec.label):''}</span></div><img src="${viewUrl}" alt="生成画像">
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button><button data-a="again">シードを変えて再生成</button><button data-a="save">保存</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>
- <p class="mute">${esc(s.model)}・${s.w}×${s.h}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}`;
+ <p class="mute">${esc(s.model)}・${s.w}×${s.h}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
