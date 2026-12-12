@@ -719,19 +719,38 @@ async function crefParams(s,st){
 
 const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/image/user/...・/api/user/...：Anlas・Opus残量の確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/((?:ai|user)\\/[a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const url = target(new URL(req.url).pathname);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
 function workerSheet(auto,why){
- const el=sheet(`<h2 style="margin-top:0">中継サーバーの更新</h2>
+ const px=(LS.get('proxy','')||'').trim();
+ const el=sheet(`<h2 style="margin-top:0">中継サーバー</h2>
  ${auto?'<p>今回のポーションは、中継サーバーが古いため「変換なし」の方法で送りました。うまく効かないときや、エラーになるときは、中継サーバーを新しくしてください。</p>':''}
- ${why?`<p>${why}には、中継サーバーの更新が必要です。</p>`:''}<p>ポーションの変換や、Anlas・Opus残量の確認を通すために、中継サーバー（Cloudflare）の中身を新しくします。1回だけの作業です。</p>
+ ${why?`<p>${why}には、中継サーバーが必要です。NovelAIの残量確認は、ブラウザから直接はつながりません。</p>`:''}
+ <h2>1. 中継サーバーのURL</h2>
+ <p class="mute">${px?'設定済みです。':'<b style="color:var(--bad)">まだ入っていません。</b>'}Cloudflareで作った中継サーバーのURL（https://○○.workers.dev）を入れて「保存」を押します。URLはCloudflareの「Workers &amp; Pages」→ 中継サーバーを開くと、画面に出ています。</p>
+ <div class="row"><input id="wkUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://nai-proxy.○○.workers.dev" value="${esc(px)}"><button id="wkSave">保存</button></div>
+ <h2>2. 中継サーバーの中身を新しくする</h2>
+ <p class="mute">ポーションの変換や、Anlas・Opus残量の確認を通すために必要です。1回だけの作業です。</p>
  <ol style="padding-left:1.3em;margin:0 0 10px">
   <li>下の「コードをコピー」を押します。</li>
   <li>スマホのブラウザで <b>dash.cloudflare.com</b> を開いてログインします。</li>
   <li>「Workers &amp; Pages」→ 作った中継サーバー（nai-proxy）を開きます。</li>
   <li>「コードを編集」（Edit code）を押します。</li>
   <li>中身をすべて選んで消し、コピーしたコードを貼り付けます。</li>
-  <li>「デプロイ」（Deploy）を押して完了です。</li>
+  <li>「デプロイ」（Deploy）を押します。</li>
  </ol>
- <div class="row"><button class="pri" id="wkCp">コードをコピー</button></div>`);
+ <div class="row"><button class="pri" id="wkCp">コードをコピー</button></div>
+ <h2>3. 確かめる</h2>
+ <div class="row"><button id="wkTest">つながるか確かめる</button></div>
+ <p id="wkRes" class="st mute" role="status"></p>`);
  el.querySelector('#wkCp').onclick=()=>copy(WORKER_CODE);
+ el.querySelector('#wkSave').onclick=()=>{
+  const v=el.querySelector('#wkUrl').value.trim().replace(/\/+$/,'');
+  if(v&&!/^https:\/\/[^\s/]+/.test(v))return toast('https:// で始まるURLを入れてください');
+  LS.set('proxy',v);$('#proxy').value=v;toast(v?'保存しました':'URLを消しました');
+ };
+ el.querySelector('#wkTest').onclick=async()=>{
+  const r=el.querySelector('#wkRes');r.className='st mute';r.textContent='確かめています…';
+  try{const n=await loadAnlas();r.textContent=n===null?'先に「設定」タブでトークンを入れてください':'つながりました（Anlas '+n.toLocaleString('ja-JP')+(SUB&&SUB.usage?'・Opus '+SUB.usage.percent+'%':'')+'）'}
+  catch(e){r.className='st err';r.textContent=subOld?'中継サーバーの中身がまだ古いようです。2の手順をやってみてください。':e instanceof TypeError?((LS.get('proxy','')||'').trim()?'中継サーバーにつながりませんでした。URLが正しいか、2の手順が済んでいるか確かめてください。':'中継サーバーのURLが入っていません。1で入れてください。'):explain(e)}
+ };
 }
 $('#wkUp').onclick=()=>workerSheet(false);
 
@@ -1115,14 +1134,14 @@ function opusSheet(){
  <p><b>Anlas：${((+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0)).toLocaleString('ja-JP')}</b></p>
  <p class="mute">サブスク分 ${(+t.fixedTrainingStepsLeft||0).toLocaleString('ja-JP')}・購入分 ${(+t.purchasedTrainingSteps||0).toLocaleString('ja-JP')}</p>`);
 }
-$('#opus').onclick=()=>loadAnlas().then(opusSheet).catch(opusSheet);
+$('#opus').onclick=()=>loadAnlas().then(opusSheet).catch(e=>{if(subOld||e instanceof TypeError)workerSheet(false,'残量の表示');else opusSheet()});
 $('#model').addEventListener('change',drawOpus);
 $('#model').addEventListener('input',drawOpus);
-$('#anlas').onclick=()=>loadAnlas().then(()=>SUB&&SUB.usage?opusSheet():toast('更新しました')).catch(e=>{if(subOld)workerSheet(false,'残量の表示');else toast(explain(e).split('\n')[0])});
+$('#anlas').onclick=()=>loadAnlas().then(()=>SUB&&SUB.usage?opusSheet():toast('更新しました')).catch(e=>{if(subOld||e instanceof TypeError)workerSheet(false,'残量の表示');else toast(explain(e).split('\n')[0])});
 $('#test').onclick=async()=>{
  try{const n=await loadAnlas();toast(n===null?'トークンを入れてください':'接続できました（Anlas '+n.toLocaleString('ja-JP')+'）')}
  catch(e){
-  if(subOld)workerSheet(false,'残量の表示');
+  if(subOld||e instanceof TypeError)workerSheet(false,'残量の表示');
   else if(e instanceof ApiError&&e.status===400)alert('Anlas残量は取得できませんでしたが、接続はできています。画像の生成は使えます。\n（NovelAI側の仕様が変わった可能性があります）');
   else alert(explain(e));
  }
@@ -1154,7 +1173,7 @@ $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
  $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
  $('#btpl').value=LS.get('btpl','');
- drawPresets();loadAnlas().catch(()=>{if(subOld)toast('残量を表示するには中継サーバーの更新が必要です（「Anlas ?」をタップ）')});loadVibes();
+ drawPresets();loadAnlas().catch(e=>{if(subOld||e instanceof TypeError)toast('残量の表示には中継サーバーの設定が必要です（「Anlas ?」をタップ）')});loadVibes();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
 })();
