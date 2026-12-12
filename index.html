@@ -66,6 +66,10 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
 #sheet{position:fixed;inset:0;z-index:40;background:#0008;display:flex;align-items:flex-end}
 #sheet>div{background:var(--bg);max-height:90%;overflow:auto;border-radius:14px 14px 0 0;padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px));width:100%;max-width:640px;margin:0 auto}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:8px;z-index:50;max-width:90%;width:max-content}
+.vb{display:flex;gap:10px;align-items:center}
+.vb img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--line);flex:0 0 auto}
+.vb b{font-variant-numeric:tabular-nums}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);min-height:32px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -106,6 +110,17 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
  </div>
  <label class="inline"><input type="checkbox" id="rseed">毎回ランダムなシードを使う（外すと、固定シードから +1 ずつ）</label>
  <label class="inline"><input type="checkbox" id="quality">画質タグを自動で足す（qualityToggle）</label>
+ <details id="vbox"><summary>ポーション（Vibe Transfer）<span id="vsum" class="mute" style="margin-left:8px"></span></summary>
+  <div class="col" style="margin-top:8px">
+   <p class="mute">参考画像の雰囲気・画風・色づかいを、生成する画像に混ぜます。画像ごとに「情報抽出度」と「参照強度」を変えられます。チェックを外した画像は使いません。</p>
+   <div id="vlist" class="col"></div>
+   <div class="row"><button id="vAdd" class="pri">画像を追加</button><button id="vImp">.naiv4vibe を読み込む</button></div>
+   <input type="file" id="vFile" accept="image/*" multiple hidden>
+   <input type="file" id="vvFile" accept=".naiv4vibe,.naiv4vibebundle,.json,application/json,application/octet-stream" multiple hidden>
+   <label class="inline"><input type="checkbox" id="vnorm" checked>参照強度の合計を自動で調整する（V4以降）</label>
+   <p class="mute">情報抽出度：画像からどれだけ細かく読み取るか（下げると雰囲気だけ）。参照強度：生成にどれだけ強く効かせるか。<br>V4以降は、画像を初めて使うとき（情報抽出度を変えたときも）に1枚あたり2 Anlasの変換料がかかります。変換結果はこの端末に保存するので、同じ設定なら次からは無料です。5枚以上を同時に使うと、生成ごとに追加のAnlasがかかります。</p>
+  </div>
+ </details>
  <details><summary>追加パラメータ（JSON）</summary>
   <p class="mute">ここに書いた項目は、リクエストのparametersに上書きで入ります。例：{"cfg_rescale":0.2}　モデルの仕様が変わったとき用です。</p>
   <textarea id="extra" spellcheck="false" style="min-height:72px;font-family:ui-monospace,monospace;font-size:13px"></textarea>
@@ -157,7 +172,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
  <p class="mute">トークンはこの端末のブラウザ内にだけ保存し、NovelAI（または下の中継サーバー）にだけ送ります。共有端末では使わないでください。</p>
  <label>中継サーバーのURL（任意）<input id="proxy" type="url" autocomplete="off" spellcheck="false" placeholder="https://nai-proxy.example.workers.dev"></label>
  <p class="mute">直接つながらないときに入れます。</p>
- <div class="row"><button id="test">接続テスト（Anlas確認）</button></div>
+ <div class="row"><button id="test">接続テスト（Anlas確認）</button><button id="wkUp">中継サーバーの更新</button></div>
  <h2>保存</h2>
  <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
  <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
@@ -204,8 +219,8 @@ async function copy(t){try{await navigator.clipboard.writeText(t);toast('コピ�
 
 /* ---------- storage (IndexedDB) ---------- */
 let db=null;
-const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexedDB.open('nai-studio',1);r.onupgradeneeded=()=>r.result.createObjectStore('gen',{keyPath:'id'});r.onsuccess=()=>res(db=r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
-const tx=async(mode,fn)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('gen',mode),r=fn(t.objectStore('gen'));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
+const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexedDB.open('nai-studio',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of['gen','vibe'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};r.onsuccess=()=>res(db=r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+const tx=async(mode,fn,store='gen')=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
 const dbAll=()=>tx('readonly',s=>s.getAll());
 const dbPut=r=>tx('readwrite',s=>s.put(r));
 const dbDel=id=>tx('readwrite',s=>s.delete(id));
@@ -271,22 +286,24 @@ function explain(e){
 function collect(){
  const sz=$('#size').value;let w,h;
  if(sz==='custom'){w=+$('#cw').value;h=+$('#ch').value}else[w,h]=sz.split('x').map(Number);
- return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value};
+ return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked};
 }
-function apply(s){
- s={...DEF,...s};
+function apply(s,withVibes){
+ s={...DEF,...s};$('#vnorm').checked=s.vnorm!==false;
  $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;syncModel();
  const key=s.w+'x'+s.h,opt=[...$('#size').options].find(o=>o.value===key);
  $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
  $('#steps').value=s.steps;$('#scale').value=s.scale;$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
  $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
  tokens();
+ return withVibes?applyVibes(s.vibes):0;
 }
 function check(s){
  if(!s.prompt)return 'プロンプトを入力してください';
  if(!s.model)return 'モデル名を入れてください';
  if(!(s.w>=64&&s.h>=64))return 'サイズを確認してください';
  if(s.extra.trim()){try{JSON.parse(s.extra)}catch(e){return '追加パラメータのJSONが正しくありません'}}
+ if((s.vibes||[]).length>16)return 'ポーションは16枚までです';
  return '';
 }
 const extraOf=s=>s.extra.trim()?JSON.parse(s.extra):{};
@@ -469,6 +486,174 @@ $('#impFile').onchange=async e=>{
  }catch(x){toast('読み込めませんでした')}
 };
 
+/* ---------- ポーション（Vibe Transfer） ---------- */
+// 1枚ずつIndexedDB('vibe')に保存：{id,name,src(元画像PNG|null),thumb,enc:{'v4-5full|1.00':base64},ie,str,on,at}
+let VIBES=[],vUrls=[];
+const isV4=m=>/diffusion-[4-9]/.test(m||'');
+const vkey=m=>'v'+String(m).replace(/^nai-diffusion-/,'').replace(/-(full|curated)$/,'$1');
+const ie2=x=>(Math.round((+x||0)*100)/100).toFixed(2);
+const vPut=v=>tx('readwrite',s=>s.put(v),'vibe');
+const vDel=id=>tx('readwrite',s=>s.delete(id),'vibe');
+async function b64(blob){const u=new Uint8Array(await blob.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
+function unb64(s){s=String(s).replace(/^data:[^,]*,/,'');const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+async function sha256(t){const d=await crypto.subtle.digest('SHA-256',typeof t==='string'?new TextEncoder().encode(t):t);return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
+async function prepImage(blob){
+ const bmp=await createImageBitmap(blob);
+ const k=Math.min(1,Math.sqrt(1536*1536/(bmp.width*bmp.height)),2048/Math.max(bmp.width,bmp.height));
+ const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();
+ const src=await new Promise(r=>c.toBlob(r,'image/png'));
+ const t=document.createElement('canvas'),tk=Math.min(1,160/Math.min(c.width,c.height));t.width=Math.round(c.width*tk);t.height=Math.round(c.height*tk);
+ t.getContext('2d').drawImage(c,0,0,t.width,t.height);
+ return {src,thumb:await new Promise(r=>t.toBlob(r,'image/jpeg',.8))};
+}
+async function loadVibes(){try{VIBES=(await tx('readonly',s=>s.getAll(),'vibe')).sort((a,b)=>a.at-b.at)}catch(e){VIBES=[]}drawVibes()}
+function vStatus(v){
+ const m=$('#model').value.trim();
+ if(!isV4(m))return v.src?'V3：変換なしでそのまま使えます':'元画像がないため、V3では使えません';
+ const key=vkey(m);
+ if(v.enc[key+'|'+ie2(v.ie)])return '変換済み（この設定なら追加料金なし）';
+ if(!v.src){const alt=Object.keys(v.enc).filter(k=>k.startsWith(key+'|'));return alt.length?'読み込んだ変換データを使います（情報抽出度 '+alt[0].split('|')[1]+'）':'このモデル用の変換データがありません（別のモデルで使ってください）'}
+ return '未変換：生成のときに 2 Anlas で変換します';
+}
+function drawVibes(){
+ vUrls.forEach(URL.revokeObjectURL);vUrls=[];
+ const on=VIBES.filter(v=>v.on).length;
+ $('#vsum').textContent=VIBES.length?`${on}枚使用中`+(on>4&&isV4($('#model').value)?'（5枚以上：追加Anlas）':''):'';
+ $('#vlist').innerHTML=VIBES.map(v=>{const u=v.thumb?URL.createObjectURL(v.thumb):'';if(u)vUrls.push(u);const fixed=!v.src&&isV4($('#model').value);
+  return `<div class="lib" data-v="${esc(v.id)}"><div class="vb">${u?`<img src="${u}" alt="">`:'<img alt="">'}<label class="inline" style="flex:1;min-width:0"><input type="checkbox" data-k="on"${v.on?' checked':''}><span style="overflow-wrap:anywhere">${esc(v.name)}</span></label></div>
+  <label><span class="bar"><span style="flex:1">情報抽出度</span><b data-o="ie">${ie2(v.ie)}</b></span><input type="range" min="0.01" max="1" step="0.01" value="${ie2(v.ie)}" data-k="ie"${fixed?' disabled':''} aria-label="情報抽出度"></label>
+  <label><span class="bar"><span style="flex:1">参照強度</span><b data-o="str">${ie2(v.str)}</b></span><input type="range" min="-1" max="1" step="0.01" value="${ie2(v.str)}" data-k="str" aria-label="参照強度"></label>
+  <div class="bar"><span class="mute" data-o="st" style="flex:1">${esc(vStatus(v))}</span><button class="chip" data-k="ren">名前</button><button class="chip" data-k="exp">保存</button><button class="chip bad" data-k="del">削除</button></div></div>`}).join('')||'<p class="mute">まだありません。「画像を追加」から参考画像を選んでください。</p>';
+}
+const vOf=el=>{const d=el.closest('[data-v]');return d&&VIBES.find(v=>v.id===d.dataset.v)};
+let vSaveT={};
+function vSaveLater(v){clearTimeout(vSaveT[v.id]);vSaveT[v.id]=setTimeout(()=>vPut(v).catch(()=>toast('ポーションを保存できませんでした')),300)}
+$('#vlist').addEventListener('input',e=>{const k=e.target.dataset.k,v=vOf(e.target);if(!v||(k!=='ie'&&k!=='str'))return;
+ v[k]=+e.target.value;const box=e.target.closest('[data-v]');box.querySelector(`[data-o="${k}"]`).textContent=ie2(v[k]);box.querySelector('[data-o="st"]').textContent=vStatus(v);vSaveLater(v);persistForm()});
+$('#vlist').addEventListener('change',e=>{const v=vOf(e.target);if(!v||e.target.dataset.k!=='on')return;v.on=e.target.checked;vSaveLater(v);persistForm();
+ const on=VIBES.filter(x=>x.on).length;$('#vsum').textContent=`${on}枚使用中`+(on>4&&isV4($('#model').value)?'（5枚以上：追加Anlas）':'')});
+$('#vlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-k]'),v=b&&vOf(b);if(!v)return;const k=b.dataset.k;
+ if(k==='del'){if(!confirm(`「${v.name}」を削除しますか？（変換済みのデータも消えます）`))return;await vDel(v.id).catch(()=>{});VIBES=VIBES.filter(x=>x!==v);drawVibes();persistForm()}
+ else if(k==='ren')form('名前を変える',field('名前','n',v.name,'text','required maxlength="60"'),d=>{v.name=d.n.trim()||v.name;vPut(v).catch(()=>{});drawVibes();persistForm()},'変更');
+ else if(k==='exp')exportVibe(v);
+});
+$('#vAdd').onclick=()=>$('#vFile').click();
+$('#vImp').onclick=()=>$('#vvFile').click();
+$('#vFile').onchange=async e=>{
+ const fs=[...e.target.files];e.target.value='';let n=0;
+ for(const f of fs){
+  if(VIBES.length>=30){toast('ポーションは30枚まで保存できます');break}
+  try{const {src,thumb}=await prepImage(f);const v={id:nid(),name:(f.name||'画像').replace(/\.[^.]+$/,'').slice(0,60)||'画像',src,thumb,enc:{},ie:1,str:.6,on:true,at:Date.now()+n};
+   await vPut(v);VIBES.push(v);n++}catch(x){toast('読み込めない画像がありました')}
+ }
+ drawVibes();persistForm();if(n){$('#vbox').open=true;toast(`ポーションを${n}枚追加しました`)}
+};
+async function vibeFromJson(d){
+ if(!d||d.identifier!=='novelai-vibe-transfer'||!d.encodings&&!d.image)throw 0;
+ let src=null,thumb=null;
+ if(d.image){try{const r=await prepImage(new Blob([unb64(d.image)]));src=r.src;thumb=r.thumb}catch(e){}}
+ if(!thumb&&d.thumbnail){try{thumb=new Blob([unb64(d.thumbnail)],{type:'image/jpeg'})}catch(e){}}
+ const enc={};let firstIe=null;
+ for(const[mk,group]of Object.entries(d.encodings||{}))for(const it of Object.values(group||{})){
+  if(!it||!it.encoding)continue;const ie=ie2(it.params&&it.params.information_extracted!=null?it.params.information_extracted:1);
+  enc[mk+'|'+ie]=it.encoding;if(firstIe==null)firstIe=+ie;
+ }
+ if(!src&&!Object.keys(enc).length)throw 0;
+ const ii=d.importInfo||{};
+ return {id:nid(),name:String(d.name||'ポーション').slice(0,60),src,thumb,enc,ie:+(ii.information_extracted??ii.infomation_extracted??firstIe??1),str:+(ii.strength??.6),on:true,at:Date.now()};
+}
+$('#vvFile').onchange=async e=>{
+ const fs=[...e.target.files];e.target.value='';let n=0,bad=0;
+ for(const f of fs){
+  try{const d=JSON.parse(await f.text());const list=Array.isArray(d.vibes)?d.vibes:[d];
+   for(const x of list){try{const v=await vibeFromJson(x);v.at+=n;await vPut(v);VIBES.push(v);n++}catch(z){bad++}}}catch(z){bad++}
+ }
+ drawVibes();persistForm();if(n)$('#vbox').open=true;
+ toast(n?`ポーションを${n}件読み込みました`+(bad?`（${bad}件は読み込めませんでした）`:''):'.naiv4vibe ファイルとして読み込めませんでした');
+};
+async function exportVibe(v){
+ const encodings={};
+ for(const[k,e]of Object.entries(v.enc)){const[mk,ie]=k.split('|');(encodings[mk]=encodings[mk]||{})[(await sha256(e)).slice(0,64)]={encoding:e,params:{information_extracted:+ie}}}
+ if(!v.src&&!Object.keys(encodings).length)return toast('保存できるデータがありません');
+ const d={identifier:'novelai-vibe-transfer',version:1,type:'image',id:v.src?await sha256(await v.src.arrayBuffer()):await sha256(v.id),encodings,name:v.name,createdAt:Date.now(),importInfo:{model:$('#model').value.trim(),information_extracted:+ie2(v.ie),strength:+ie2(v.str)}};
+ if(v.src)d.image=await b64(v.src);
+ if(v.thumb)d.thumbnail='data:image/jpeg;base64,'+await b64(v.thumb);
+ saveBlob(new Blob([JSON.stringify(d)],{type:'application/json'}),v.name.replace(/[^\p{L}\p{N} ._-]/gu,'_')+'.naiv4vibe');
+}
+function applyVibes(list){
+ if(!Array.isArray(list))return 0;
+ const m=new Map(list.map(x=>[x.id,x]));
+ for(const v of VIBES){const x=m.get(v.id),on=!!x;if(v.on!==on||x&&(v.ie!==x.ie||v.str!==x.str)){v.on=on;if(x){v.ie=+x.ie;v.str=+x.str}vPut(v).catch(()=>{})}}
+ drawVibes();
+ return list.filter(x=>!VIBES.some(v=>v.id===x.id)).length;
+}
+$('#model').addEventListener('change',()=>drawVibes());
+async function encodeVibe(blob,ie,model,token,signal){
+ const r=await fetch(apiUrl('image','/ai/encode-vibe'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({image:await b64(blob),information_extracted:+ie2(ie),model}),signal});
+ if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
+ const out=await r.blob();
+ if(/json/.test(out.type)||out.size<64)throw new ApiError(r.status,await out.text().catch(()=>''));
+ return b64(out);
+}
+// 生成リクエストに足すparametersを作る。V4以降は変換済みデータ、V3は元画像を送る
+async function vibeParams(s,token,signal,st,say){
+ const list=(s.vibes||[]).map(x=>({x,v:VIBES.find(y=>y.id===x.id)}));
+ if(!list.length)return {};
+ for(const{x,v}of list)if(!v)throw new Error(`ポーション「${x.name||''}」は削除されています。「生成」タブのポーションを確認してください`);
+ const v4=isV4(s.model),key=vkey(s.model),memoKey=JSON.stringify([s.model,s.vnorm,s.vibes,!!st.raw]);
+ if(st.memo.has(memoKey))return st.memo.get(memoKey);
+ const p={};
+ if(!v4||st.raw){
+  for(const{v}of list)if(!v.src)throw new Error(`「${v.name}」は元画像がないため、${v4?'今の中継サーバーでは':'V3では'}使えません`);
+  p.reference_image_multiple=await Promise.all(list.map(({v})=>b64(v.src)));
+  p.reference_information_extracted_multiple=list.map(({x})=>+ie2(x.ie));
+ }else{
+  const need=list.filter(({x,v})=>v.src&&!v.enc[key+'|'+ie2(x.ie)]);
+  if(need.length&&!st.ok){
+   if(!confirm(`ポーション${need.length}枚を変換します。\n初回だけ、合計 約${need.length*2} Anlas かかります（同じ画像・同じ情報抽出度なら次からは無料）。\nよろしいですか？`))throw new Error('ポーションの変換をやめました');
+   st.ok=true;
+  }
+  const imgs=[];
+  for(const{x,v}of list){
+   const k=key+'|'+ie2(x.ie);let e=v.enc[k];
+   if(!e&&!v.src){const alt=Object.keys(v.enc).find(z=>z.startsWith(key+'|'));if(!alt)throw new Error(`「${v.name}」には ${s.model} 用の変換データがありません`);e=v.enc[alt]}
+   if(!e){
+    say&&say(`ポーション「${v.name}」を変換中`);
+    try{e=await encodeVibe(v.src,x.ie,s.model,token,signal)}
+    catch(err){
+     if(err instanceof ApiError&&err.status===404&&(LS.get('proxy','')||'').trim()){st.raw=true;return vibeParams(s,token,signal,st,say)}
+     throw err;
+    }
+    v.enc[k]=e;vPut(v).catch(()=>{});
+   }
+   imgs.push(e);
+  }
+  p.reference_image_multiple=imgs;
+ }
+ p.reference_strength_multiple=list.map(({x})=>+ie2(x.str));
+ if(v4)p.normalize_reference_strength_multiple=s.vnorm!==false;
+ st.memo.set(memoKey,p);
+ return p;
+}
+const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/api/user/...：Anlas確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/ai\\/([a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/ai/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const url = target(new URL(req.url).pathname);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
+function workerSheet(auto){
+ const el=sheet(`<h2 style="margin-top:0">中継サーバーの更新</h2>
+ ${auto?'<p>今回のポーションは、中継サーバーが古いため「変換なし」の方法で送りました。うまく効かないときや、エラーになるときは、中継サーバーを新しくしてください。</p>':''}
+ <p>ポーションの変換（encode-vibe）を通すために、中継サーバー（Cloudflare）の中身を新しくします。1回だけの作業です。</p>
+ <ol style="padding-left:1.3em;margin:0 0 10px">
+  <li>下の「コードをコピー」を押します。</li>
+  <li>スマホのブラウザで <b>dash.cloudflare.com</b> を開いてログインします。</li>
+  <li>「Workers &amp; Pages」→ 作った中継サーバー（nai-proxy）を開きます。</li>
+  <li>「コードを編集」（Edit code）を押します。</li>
+  <li>中身をすべて選んで消し、コピーしたコードを貼り付けます。</li>
+  <li>「デプロイ」（Deploy）を押して完了です。</li>
+ </ol>
+ <div class="row"><button class="pri" id="wkCp">コードをコピー</button></div>`);
+ el.querySelector('#wkCp').onclick=()=>copy(WORKER_CODE);
+}
+$('#wkUp').onclick=()=>workerSheet(false);
+
 /* ---------- generate ---------- */
 let busy=false,ctl=null;
 const rnd=()=>Math.floor(Math.random()*4294967295);
@@ -482,7 +667,7 @@ async function makeThumb(blob){
 }
 async function keepRec(blob,s,seed,label){
  const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
-  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra}};
+  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
@@ -519,20 +704,24 @@ async function runJobs(jobs,box,st,append){
  if(!token){toast('先にトークンを設定してください');go('set');return}
  if(jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
  setBusy(true);ctl=new AbortController();st('');
- let done=0,failed=false;
+ let done=0,failed=false;const vst={memo:new Map()};
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
   const j0=jobs[i];let j=j0;
   try{j={...j0,s:{...j0.s,prompt:resolveChunks(j0.s.prompt),negative:resolveChunks(j0.s.negative)}}}catch(e){st(e.message,true);failed=true;break}
   st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
   try{
-   const blobs=await requestImage(j.s,j.seed,j.extra,token,ctl.signal);
+   const vp=await vibeParams(j.s,token,ctl.signal,vst,m=>st(m+`（${i+1}/${jobs.length}）`));
+   if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
+   const blobs=await requestImage(j.s,j.seed,{...vp,...(j.extra||{})},token,ctl.signal);
    for(const b of blobs){showResult(await keepRec(b,j.s,j.seed,j.label),box,append);done++}
-  }catch(e){st(explain(e),e.name!=='AbortError');failed=true;break}
+  }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
   if(i<jobs.length-1)await sleep(800);
  }
  setBusy(false);
  if(!failed)st(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
+ if(vst.raw&&!failed&&!LS.get('wkNoticed',false)){LS.set('wkNoticed',true);workerSheet(true)}
+ drawVibes();
  loadAnlas().catch(()=>{});
 }
 function seedJobs(s,extra,label){
@@ -646,7 +835,7 @@ function openView(rec,after){
  v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}${rec.label?'・'+esc(rec.label):''}</span></div><img src="${viewUrl}" alt="生成画像">
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button><button data-a="again">シードを変えて再生成</button><button data-a="save">保存</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>
- <p class="mute">${esc(s.model)}・${s.w}×${s.h}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>`;
+ <p class="mute">${esc(s.model)}・${s.w}×${s.h}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -654,7 +843,7 @@ function openView(rec,after){
   else if(a==='card')shareCard(rec);
   else if(a==='cp')copy(s.prompt);
   else if(a==='keep'){libAddItem({title:(rec.label||s.prompt.split(',')[0]||'無題').slice(0,30),kind:'prompt',text:s.prompt,tags:[]});toast('帳に保存しました')}
-  else if(a==='use'||a==='again'){apply({...s,rseed:a==='again',count:1});persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast('設定を読み込みました')}
+  else if(a==='use'||a==='again'){const miss=apply({...s,rseed:a==='again',count:1},true);persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast(miss?`設定を読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'設定を読み込みました')}
   else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}
   else if(a==='del'){await dbDel(rec.id).catch(()=>{});v.hidden=true;if(after)after();toast('削除しました')}};
 }
@@ -794,7 +983,7 @@ function subGacha(b){
 const getPresets=()=>LS.get('presets',{});
 function drawPresets(){const names=Object.keys(getPresets());$('#presets').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">（まだありません）</option>'}
 $('#pSave').onclick=()=>form('プリセットの保存',field('名前','n',$('#presets').value||'','text','required'),d=>{const p=getPresets();p[d.n.trim()]=collect();LS.set('presets',p);drawPresets();$('#presets').value=d.n.trim();toast('保存しました')},'保存');
-$('#pLoad').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return toast('プリセットがありません');apply(p[n]);persistForm();toast('読み込みました')};
+$('#pLoad').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return toast('プリセットがありません');const miss=apply(p[n],true);persistForm();toast(miss?`読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'読み込みました')};
 $('#pDel').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return;if(!confirm('「'+n+'」を削除しますか'))return;delete p[n];LS.set('presets',p);drawPresets()};
 $('#pExp').onclick=()=>saveBlob(new Blob([JSON.stringify({app:'nai-studio',presets:getPresets(),lib:LIB},null,1)],{type:'application/json'}),'nai-studio-backup.json');
 $('#pImp').onclick=()=>$('#pFile').click();
@@ -854,7 +1043,7 @@ $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
  $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
  $('#btpl').value=LS.get('btpl','');
- drawPresets();loadAnlas().catch(()=>{});
+ drawPresets();loadAnlas().catch(()=>{});loadVibes();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
 })();

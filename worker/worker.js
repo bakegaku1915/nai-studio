@@ -3,10 +3,14 @@
 // このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。
 const ORIGIN = 'https://bakegaku1915.github.io';
 
-const TARGETS = {
-  '/api/user/subscription': 'https://api.novelai.net/user/subscription',
-  '/image/ai/generate-image': 'https://image.novelai.net/ai/generate-image',
-};
+// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/api/user/...：Anlas確認）
+function target(path) {
+  let m = path.match(/^\/image\/ai\/([a-z0-9-]+)$/);
+  if (m) return 'https://image.novelai.net/ai/' + m[1];
+  m = path.match(/^\/api\/user\/([a-z0-9-]+)$/);
+  if (m) return 'https://api.novelai.net/user/' + m[1];
+  return null;
+}
 
 export default {
   async fetch(req) {
@@ -21,8 +25,8 @@ export default {
     if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
-    const target = TARGETS[new URL(req.url).pathname];
-    if (!target) return new Response('Not found', { status: 404, headers: cors });
+    const url = target(new URL(req.url).pathname);
+    if (!url) return new Response('Not found', { status: 404, headers: cors });
 
     const headers = new Headers();
     const auth = req.headers.get('Authorization');
@@ -30,7 +34,7 @@ export default {
     const type = req.headers.get('Content-Type');
     if (type) headers.set('Content-Type', type);
 
-    const up = await fetch(target, {
+    const up = await fetch(url, {
       method: req.method,
       headers,
       body: req.method === 'POST' ? req.body : undefined,
