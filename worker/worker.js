@@ -3,10 +3,10 @@
 // このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。
 const ORIGIN = 'https://bakegaku1915.github.io';
 
-// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/api/user/...：Anlas確認）
+// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/image/user/...・/api/user/...：Anlas・Opus残量の確認）
 function target(path) {
-  let m = path.match(/^\/image\/ai\/([a-z0-9-]+)$/);
-  if (m) return 'https://image.novelai.net/ai/' + m[1];
+  let m = path.match(/^\/image\/((?:ai|user)\/[a-z0-9-]+)$/);
+  if (m) return 'https://image.novelai.net/' + m[1];
   m = path.match(/^\/api\/user\/([a-z0-9-]+)$/);
   if (m) return 'https://api.novelai.net/user/' + m[1];
   return null;

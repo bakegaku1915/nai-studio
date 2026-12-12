@@ -74,7 +74,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
 </style>
 </head>
 <body>
-<header><h1>NAI Studio</h1><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
+<header><h1>NAI Studio</h1><button id="opus" class="chip" aria-label="Opus生成の残量" hidden>Opus —</button><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
 <main>
 
 <section id="p-gen" class="col">
@@ -92,7 +92,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
   </div>
  </details>
  <div class="row">
-  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
+  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-full-medium">V5 Full Medium</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
   <label>サイズ<select id="size"><option value="832x1216">832×1216（縦）</option><option value="1216x832">1216×832（横）</option><option value="1024x1024">1024×1024</option><option value="640x640">640×640（小さめ）</option><option value="704x1472">704×1472（縦長）</option><option value="custom">自分で指定</option></select></label>
  </div>
  <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
@@ -717,11 +717,11 @@ async function crefParams(s,st){
  st.memo.set(mk,p);return p;
 }
 
-const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/api/user/...：Anlas確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/ai\\/([a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/ai/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const url = target(new URL(req.url).pathname);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
-function workerSheet(auto){
+const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/image/user/...・/api/user/...：Anlas・Opus残量の確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/((?:ai|user)\\/[a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const url = target(new URL(req.url).pathname);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
+function workerSheet(auto,why){
  const el=sheet(`<h2 style="margin-top:0">中継サーバーの更新</h2>
  ${auto?'<p>今回のポーションは、中継サーバーが古いため「変換なし」の方法で送りました。うまく効かないときや、エラーになるときは、中継サーバーを新しくしてください。</p>':''}
- <p>ポーションの変換（encode-vibe）を通すために、中継サーバー（Cloudflare）の中身を新しくします。1回だけの作業です。</p>
+ ${why?`<p>${why}には、中継サーバーの更新が必要です。</p>`:''}<p>ポーションの変換や、Anlas・Opus残量の確認を通すために、中継サーバー（Cloudflare）の中身を新しくします。1回だけの作業です。</p>
  <ol style="padding-left:1.3em;margin:0 0 10px">
   <li>下の「コードをコピー」を押します。</li>
   <li>スマホのブラウザで <b>dash.cloudflare.com</b> を開いてログインします。</li>
@@ -1079,21 +1079,51 @@ $('#pFile').onchange=async e=>{
 };
 
 /* ---------- settings / tabs ---------- */
+let SUB=null,subOld=false;
+// 残量はimage.novelai.netの/user/subscriptionから取る（api.novelai.net側は現在400になる）
+async function fetchSub(token){
+ let r=await fetch(apiUrl('image','/user/subscription'),{headers:{'Authorization':'Bearer '+token}});
+ if(r.status===404&&(LS.get('proxy','')||'').trim()){subOld=true;r=await fetch(apiUrl('api','/user/subscription'),{headers:{'Authorization':'Bearer '+token}})}
+ else subOld=false;
+ if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
+ return r.json();
+}
+const fmtWait=s=>s>=3600?Math.floor(s/3600)+'時間'+(Math.round(s%3600/60)?Math.round(s%3600/60)+'分':''):Math.max(1,Math.round(s/60))+'分';
+function drawOpus(){
+ const u=SUB&&SUB.usage,el=$('#opus');
+ if(!u||u.percent==null||!/diffusion-[5-9]/.test($('#model').value)){el.hidden=true;return}
+ el.hidden=false;el.textContent=u.isNegative?'Opus 0%':`Opus ${u.percent}%`;
+ el.style.color=u.isNegative?'var(--bad)':u.percent<20?'var(--bad)':'';
+}
 async function loadAnlas(){
  const token=(LS.get('token','')||'').trim();
- if(!token){$('#anlas').textContent='Anlas —';return null}
+ if(!token){$('#anlas').textContent='Anlas —';SUB=null;drawOpus();return null}
  try{
-  const r=await fetch(apiUrl('api','/user/subscription'),{headers:{'Authorization':'Bearer '+token}});
-  if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  const j=await r.json(),t=j.trainingStepsLeft||{},n=(+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0);
-  $('#anlas').textContent='Anlas '+n.toLocaleString('ja-JP');return n;
+  const j=await fetchSub(token),t=j.trainingStepsLeft||{},n=(+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0);
+  SUB=j;$('#anlas').textContent='Anlas '+n.toLocaleString('ja-JP');drawOpus();return n;
  }catch(e){$('#anlas').textContent='Anlas ?';throw e}
 }
-$('#anlas').onclick=()=>loadAnlas().then(()=>toast('更新しました')).catch(e=>toast(explain(e).split('\n')[0]));
+function opusSheet(){
+ const u=SUB&&SUB.usage;if(!u)return;
+ const t=SUB.trainingStepsLeft||{};
+ sheet(`<h2 style="margin-top:0">残量</h2>
+ <p><b>Opus生成（V5）：${u.isNegative?'使い切りました':'残り '+u.percent+'%'}</b></p>
+ ${u.isNegative?'<p class="bad" style="color:var(--bad)">回復するまで、V5の生成はAnlasを使います。</p>':''}
+ ${u.timeUntilNextPercent>0?`<p class="mute">あと約${fmtWait(u.timeUntilNextPercent)}で1%回復します。</p>`:u.percent>=100?'<p class="mute">満タンです（これ以上は回復しません）。</p>':''}
+ ${u.purchasedPercent>0?`<p class="mute">追加購入分：${u.purchasedPercent}%</p>`:''}
+ <p class="mute">V5を、通常サイズ（1024×1024相当まで）・28ステップ以下・1枚ずつで生成すると、AnlasではなくこのOpus枠を使います。V4.5以前のモデルは枠を使いません。</p>
+ <p><b>Anlas：${((+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0)).toLocaleString('ja-JP')}</b></p>
+ <p class="mute">サブスク分 ${(+t.fixedTrainingStepsLeft||0).toLocaleString('ja-JP')}・購入分 ${(+t.purchasedTrainingSteps||0).toLocaleString('ja-JP')}</p>`);
+}
+$('#opus').onclick=()=>loadAnlas().then(opusSheet).catch(opusSheet);
+$('#model').addEventListener('change',drawOpus);
+$('#model').addEventListener('input',drawOpus);
+$('#anlas').onclick=()=>loadAnlas().then(()=>SUB&&SUB.usage?opusSheet():toast('更新しました')).catch(e=>{if(subOld)workerSheet(false,'残量の表示');else toast(explain(e).split('\n')[0])});
 $('#test').onclick=async()=>{
  try{const n=await loadAnlas();toast(n===null?'トークンを入れてください':'接続できました（Anlas '+n.toLocaleString('ja-JP')+'）')}
  catch(e){
-  if(e instanceof ApiError&&e.status===400)alert('Anlas残量は取得できませんでしたが、接続はできています。画像の生成は使えます。\n（NovelAI側の仕様が変わった可能性があります）');
+  if(subOld)workerSheet(false,'残量の表示');
+  else if(e instanceof ApiError&&e.status===400)alert('Anlas残量は取得できませんでしたが、接続はできています。画像の生成は使えます。\n（NovelAI側の仕様が変わった可能性があります）');
   else alert(explain(e));
  }
 };
@@ -1124,7 +1154,7 @@ $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
  $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
  $('#btpl').value=LS.get('btpl','');
- drawPresets();loadAnlas().catch(()=>{});loadVibes();
+ drawPresets();loadAnlas().catch(()=>{if(subOld)toast('残量を表示するには中継サーバーの更新が必要です（「Anlas ?」をタップ）')});loadVibes();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
 })();
