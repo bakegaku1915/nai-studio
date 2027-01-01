@@ -70,6 +70,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
 .vb img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--line);flex:0 0 auto}
 .vb b{font-variant-numeric:tabular-nums}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);min-height:32px}
+.txt-tools{display:flex;gap:6px;justify-content:flex-end}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -1277,6 +1278,24 @@ function go(t){
  scrollTo(0,0);
 }
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
+
+/* ---------- 入力欄の「全選択」「コピー」（長押しメニューに全選択が出ない端末用。後から出る入力欄にも付ける） ---------- */
+function addTextTools(){
+ for(const a of document.querySelectorAll('textarea:not([data-tools])')){
+  a.dataset.tools='1';
+  a.insertAdjacentHTML('afterend','<span class="txt-tools"><button type="button" class="chip" data-txt="all">全選択</button><button type="button" class="chip" data-txt="copy">コピー</button></span>');
+ }
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest&&e.target.closest('[data-txt]');if(!b)return;
+ e.preventDefault();e.stopPropagation();
+ const a=b.parentElement.previousElementSibling;
+ if(!a.value){toast('文字が入っていません');return}
+ if(b.dataset.txt==='copy'){copy(a.value);return}
+ a.focus();a.setSelectionRange(0,a.value.length);
+},true);
+new MutationObserver(addTextTools).observe(document.body,{childList:true,subtree:true});
+addTextTools();
 
 /* ---------- start ---------- */
 (()=>{
