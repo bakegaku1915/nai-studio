@@ -152,7 +152,15 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
 </section>
 
 <section id="p-batch" class="col" hidden>
- <h2 style="margin-top:0">バリエーションを比べる（A/B）</h2>
+ <h2 style="margin-top:0">マクロ</h2>
+ <p class="mute">表情やポーズのリストを登録しておくと、1つずつ差し替えながら自動で順番に生成します。途中で止めても続きから再開できます。</p>
+ <div class="row"><button id="mNew" class="pri">マクロを作る</button></div>
+ <div id="medit" class="lib" hidden></div>
+ <div id="mlist" class="col"></div>
+ <div class="row"><button id="mstop" class="bad" hidden>停止</button></div>
+ <div id="mst" class="st mute" role="status"></div>
+ <div id="mres" class="res"></div>
+ <h2>バリエーションを比べる（A/B）</h2>
  <p class="mute">プロンプトの中で <b>&lt;blue hair|red hair|green hair&gt;</b> のように「|」で区切ると、その部分だけ入れ替えた画像をまとめて作ります。複数あれば、組み合わせのすべてを作ります（最大24通り）。設定は「生成」タブの内容を使います。</p>
  <label>テンプレート<textarea id="btpl" placeholder="1girl, <blue hair|red hair|green hair>, rain, night"></textarea></label>
  <div class="row"><button id="bLoad">生成タブのプロンプトを読み込む</button><span id="bcount" class="mute" style="align-self:center"></span></div>
@@ -185,7 +193,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
  <h2>保存</h2>
  <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
  <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
- <div class="row"><button id="pExp">プリセットと帳を書き出す</button><button id="pImp">読み込む</button></div>
+ <div class="row"><button id="pExp">プリセット・帳・マクロを書き出す</button><button id="pImp">読み込む</button></div>
  <input type="file" id="pFile" accept="application/json,.json" hidden>
  <div class="row"><button id="hTxt">履歴のプロンプトをテキストで保存</button><button id="hClear" class="bad">履歴をすべて削除</button></div>
  <p id="usage" class="mute"></p>
@@ -757,7 +765,7 @@ $('#wkUp').onclick=()=>workerSheet(false);
 /* ---------- generate ---------- */
 let busy=false,ctl=null;
 const rnd=()=>Math.floor(Math.random()*4294967295);
-function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun'])$(id).disabled=b;for(const id of['#stop','#bstop'])$(id).hidden=!b}
+function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
 const stFn=el=>(m,err)=>{el.textContent=m;el.className='st '+(err?'err':'mute')};
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
@@ -799,11 +807,12 @@ function resolveChunks(t,depth=0){
  });
  return depth?out:out.replace(/\|\|([\s\S]*?)\|\|/g,(m,g)=>{const o=g.split('|').map(x=>x.trim()).filter(Boolean);return o.length?o[Math.floor(Math.random()*o.length)]:''}).replace(/,(\s*,)+/g,',');
 }
-async function runJobs(jobs,box,st,append){
+async function runJobs(jobs,box,st,append,opt={}){
  const token=(LS.get('token','')||'').trim();
  if(!token){toast('先にトークンを設定してください');go('set');return}
- if(jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
+ if(!opt.confirmed&&jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
  setBusy(true);ctl=new AbortController();st('');
+ let lock=null;if(opt.wake)try{lock=await navigator.wakeLock.request('screen')}catch(e){}
  let done=0,failed=false;const vst={memo:new Map()};
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
@@ -815,10 +824,11 @@ async function runJobs(jobs,box,st,append){
    if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
    const blobs=await requestImage(j.s,j.seed,{...vp,...(await crefParams(j.s,vst)),...(j.extra||{})},token,ctl.signal);
    for(const b of blobs){showResult(await keepRec(b,j.s,j.seed,j.label),box,append);done++}
+   opt.onDone&&opt.onDone(i);
   }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
-  if(i<jobs.length-1)await sleep(800);
+  if(i<jobs.length-1)for(const end=Date.now()+(opt.wait||800);Date.now()<end&&!ctl.signal.aborted;)await sleep(Math.min(200,Math.max(1,end-Date.now())));
  }
- setBusy(false);
+ setBusy(false);lock&&lock.release().catch(()=>{});
  if(!failed)st(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
  if(vst.raw&&!failed&&!LS.get('wkNoticed',false)){LS.set('wkNoticed',true);workerSheet(true)}
  drawVibes();
@@ -837,7 +847,7 @@ function generate(){
 }
 $('#gen').onclick=generate;
 const stop=()=>{ctl&&ctl.abort()};
-$('#stop').onclick=stop;$('#bstop').onclick=stop;
+$('#stop').onclick=stop;$('#bstop').onclick=stop;$('#mstop').onclick=stop;
 $('#toLab').onclick=()=>{LAB.sub='dict';go('lab')};
 
 /* ---------- A/B variations and queue ---------- */
@@ -1079,13 +1089,114 @@ function subGacha(b){
  };
 }
 
+/* ---------- macros ---------- */
+// lists: 1行1候補。プロンプト内の【リスト名】に入る（無ければ末尾に足す）。pos は次に作る番号
+const MMAX=50,num=(v,a,b,d)=>{v=Math.round(+v);return Number.isFinite(v)&&v?Math.max(a,Math.min(b,v)):d};
+const cleanM=m=>({id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),lists:m.lists.map(l=>({name:String(l.name||''),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,MMAX,10),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
+let MACROS=LS.get('macros',[]),MED=null;
+const saveM=()=>LS.set('macros',MACROS);
+const mTotal=m=>m.mode==='rand'?m.max:(m.lists.length?(m.mode==='zip'?Math.max(...m.lists.map(l=>l.items.length)):m.lists.reduce((a,l)=>a*l.items.length,1)):1)*m.n;
+function mPicks(m,i){
+ if(m.mode==='rand')return m.lists.map(l=>l.items[Math.floor(Math.random()*l.items.length)]);
+ let k=Math.floor(i/m.n);
+ if(m.mode==='zip')return m.lists.map(l=>l.items[k%l.items.length]);
+ const out=[];for(let j=m.lists.length-1;j>=0;j--){const a=m.lists[j].items;out[j]=a[k%a.length];k=Math.floor(k/a.length)}
+ return out;
+}
+function mPrompt(m,base,picks){
+ const used=new Set(),t=base.replace(/【([^】]+)】/g,(x,n)=>{const i=m.lists.findIndex(l=>l.name===n.trim());if(i<0)return x;used.add(i);return picks[i]});
+ return [t.trim().replace(/,\s*$/,''),...picks.filter((_,i)=>!used.has(i))].filter(Boolean).join(', ');
+}
+const MODES=[['combo','全部の組み合わせを順番に'],['zip','同じ行どうしを組にして順番に'],['rand','毎回ランダムに選ぶ']];
+function drawM(){
+ $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
+  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}・${m.mode==='rand'?'1回 '+m.max+'枚':'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}</div><div class="row"><button data-m="run" class="pri"${busy?' disabled':''}>${mid?'続きから実行':'実行'}</button><button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。</p>';
+}
+function readMed(){const q=n=>$('#medit').querySelector(`[name=${n}]`);
+ MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;MED.same=q('same').checked;
+ MED.lists=[...$('#medit').querySelectorAll('[data-l]')].map(d=>({name:d.querySelector('input').value.trim(),raw:d.querySelector('textarea').value}));
+}
+function drawMed(){
+ const e=$('#medit'),m=MED;e.hidden=!m;if(!m){e.innerHTML='';return}
+ e.innerHTML=`<b>${m.isNew?'マクロを作る':'マクロを編集'}</b>${field('マクロの名前','name',m.name)}
+ <label>元のプロンプト（空欄なら「生成」タブの内容を使う）<textarea name="prompt" placeholder="1girl, 【表情】, 【ポーズ】, night">${esc(m.prompt)}</textarea></label>
+ <p class="mute" style="margin:0">【リスト名】と書いた場所に、リストの中身が入ります。書かなければ最後に足します。</p>
+ ${m.lists.map((l,i)=>`<div class="col" data-l="${i}" style="border-top:1px solid var(--line);padding-top:8px"><div class="row"><label>リスト名<input value="${esc(l.name)}"></label><button data-e="rm" data-i="${i}" class="bad">リストを外す</button></div><label>中身（1行に1つ）<textarea placeholder="smile&#10;crying&#10;angry">${esc(l.raw)}</textarea></label></div>`).join('')}
+ <div class="row"><button data-e="add">リストを追加</button></div>
+ ${pick('選び方','mode',m.mode,MODES)}
+ <div class="row">${field('1組の枚数','n',m.n,'number','inputmode="numeric" min="1" max="20"')}${field('1回の上限（最大'+MMAX+'枚）','max',m.max,'number','inputmode="numeric" min="1" max="'+MMAX+'"')}${field('間隔（2〜60秒）','wait',m.wait,'number','inputmode="numeric" min="2" max="60"')}</div>
+ ${pick('モデルやサイズなどの設定','src',m.src,[['tab','実行するときの「生成」タブに合わせる'],...(m.s?[['keep','このマクロに保存済みの設定を使う']]:[]),['save','今の「生成」タブの設定をこのマクロに保存する']])}
+ <label class="inline"><input type="checkbox" name="same"${m.same?' checked':''}>全部同じシードで作る</label>
+ <div class="row"><button data-e="ok" class="pri">保存</button><button data-e="no">やめる</button></div>`;
+}
+function openMed(m){
+ if(MED&&!confirm('編集中の内容を破棄しますか？'))return;
+ MED=m?{...m,isNew:false,src:m.s?'keep':'tab',lists:m.lists.map(l=>({name:l.name,raw:l.items.join('\n')}))}:{id:nid(),isNew:true,name:'',prompt:'',lists:[{name:'表情',raw:''}],mode:'combo',n:1,max:10,wait:3,same:false,s:null,src:'tab'};
+ drawMed();$('#medit').scrollIntoView({block:'start'});scrollBy(0,-70);
+}
+$('#mNew').onclick=()=>openMed(null);
+$('#medit').onclick=e=>{
+ const b=e.target.closest('[data-e]');if(!b)return;const a=b.dataset.e;
+ if(a==='no'){MED=null;return drawMed()}
+ readMed();
+ if(a==='add'){if(MED.lists.length>=8)return toast('リストは8個までです');MED.lists.push({name:['表情','ポーズ','構図','アングル','服装','背景','キャラ','照明'].find(n=>!MED.lists.some(l=>l.name===n))||'リスト',raw:''});return drawMed()}
+ if(a==='rm'){MED.lists.splice(+b.dataset.i,1);return drawMed()}
+ const lists=MED.lists.map(l=>({name:l.name,items:l.raw.split('\n').map(x=>x.trim().replace(/,\s*$/,'')).filter(Boolean)}));
+ if(!MED.name)return toast('マクロの名前を入れてください');
+ if(lists.some(l=>!l.name))return toast('リスト名を入れてください');
+ if(new Set(lists.map(l=>l.name)).size<lists.length)return toast('同じ名前のリストがあります');
+ const no=lists.find(l=>!l.items.length);if(no)return toast('「'+no.name+'」の中身が空です');
+ const old=MACROS.find(x=>x.id===MED.id),m=cleanM({...MED,lists,s:MED.src==='save'?collect():MED.src==='keep'?MED.s:null});
+ // 並びが変わったら、途中の番号は意味がなくなるので最初に戻す
+ const sig=x=>JSON.stringify([x.lists,x.mode,x.n]);if(old)m.pos=sig(old)===sig(m)?old.pos:0;
+ if(old)MACROS[MACROS.indexOf(old)]=m;else MACROS.unshift(m);
+ saveM();MED=null;drawMed();drawM();toast('保存しました');
+};
+$('#mlist').onclick=e=>{
+ const b=e.target.closest('[data-m]'),m=b&&MACROS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!m)return;
+ const a=b.dataset.m;
+ if(a==='run')askMacro(m);else if(busy)toast('生成が終わってから操作してください');
+ else if(a==='edit')openMed(m);
+ else if(a==='copy'){MACROS.splice(MACROS.indexOf(m)+1,0,{...JSON.parse(JSON.stringify(m)),id:nid(),name:m.name+' のコピー',pos:0});saveM();drawM()}
+ else if(a==='del'&&confirm('マクロ「'+m.name+'」を削除しますか？')){if(MED&&MED.id===m.id){MED=null;drawMed()}MACROS=MACROS.filter(x=>x!==m);saveM();drawM()}
+};
+function askMacro(m){
+ if(busy)return;
+ const s={...(m.s||collect()),count:1},base=m.prompt||s.prompt;
+ const bad=[...base.matchAll(/【([^】]+)】/g)].find(x=>!m.lists.some(l=>l.name===x[1].trim()));
+ if(bad)return toast('「'+bad[1]+'」というリストがありません');
+ const total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total;
+ const err=check({...s,prompt:mPrompt(m,base,mPicks(m,0))});if(err)return toast(err);
+ const x=extraOf(s),w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||s.steps),warn=[];
+ if(w*h>1048576||st>28)warn.push('サイズかステップ数が大きいため、OpusでもAnlasを使います。');
+ if((s.vibes||[]).length||(s.crefs||[]).length)warn.push('ポーションやキャラクター参照を使うため、Anlasがかかることがあります。');
+ if(/diffusion-[5-9]/.test(s.model))warn.push('V5はOpus生成の残量を使います。なくなるとAnlasを使います。');
+ const from=mid?m.pos:0,n=f=>Math.min(m.max,total-f);
+ const el=sheet(`<h2 style="margin-top:0">${esc(m.name)}</h2><p><b>${n(from)}枚を生成します</b>${m.mode==='rand'?'':`（全${total.toLocaleString('ja-JP')}枚のうち ${from+1}〜${from+n(from)}枚目）`}</p>
+ <p class="mute">1枚目の例：</p><pre>${esc(mPrompt(m,base,mPicks(m,from)))}</pre>
+ <p class="mute">${esc(s.model)}・${s.w}×${s.h}・${s.steps}ステップ・${m.wait}秒間隔。終わるまでこの画面を開いたままにしてください。</p>
+ ${warn.map(t=>`<p style="color:var(--bad)">${t}</p>`).join('')}
+ <div class="row"><button class="pri" data-go="${from}">${mid?'続きから始める':'始める'}</button>${mid?'<button data-go="0">最初から</button>':''}</div>`);
+ el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSheet();runMacro(m,s,base,+b.dataset.go,total)});
+}
+async function runMacro(m,s,base,from,total){
+ if(busy)return;
+ const seq=m.mode!=='rand';
+ if(!from||m.seed==null)m.seed=/^\d+$/.test(s.seed)?+s.seed:rnd();
+ if(seq)m.pos=from;saveM();
+ const jobs=[],extra=extraOf(s);
+ for(let i=from;i<Math.min(total,from+m.max);i++){const p=mPicks(m,i);jobs.push({s:{...s,prompt:mPrompt(m,base,p)},extra,label:p.join(' / ').slice(0,120),seed:m.same?m.seed:rnd()})}
+ [...$('#mres').children].forEach(dropCard);
+ await runJobs(jobs,$('#mres'),stFn($('#mst')),true,{confirmed:true,wake:true,wait:m.wait*1000,onDone:i=>{if(seq){m.pos=from+i+1;saveM()}}});
+ drawM();
+}
 /* ---------- presets ---------- */
 const getPresets=()=>LS.get('presets',{});
 function drawPresets(){const names=Object.keys(getPresets());$('#presets').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">（まだありません）</option>'}
 $('#pSave').onclick=()=>form('プリセットの保存',field('名前','n',$('#presets').value||'','text','required'),d=>{const p=getPresets();p[d.n.trim()]=collect();LS.set('presets',p);drawPresets();$('#presets').value=d.n.trim();toast('保存しました')},'保存');
 $('#pLoad').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return toast('プリセットがありません');const miss=apply(p[n],true);persistForm();toast(miss?`読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'読み込みました')};
 $('#pDel').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return;if(!confirm('「'+n+'」を削除しますか'))return;delete p[n];LS.set('presets',p);drawPresets()};
-$('#pExp').onclick=()=>saveBlob(new Blob([JSON.stringify({app:'nai-studio',presets:getPresets(),lib:LIB},null,1)],{type:'application/json'}),'nai-studio-backup.json');
+$('#pExp').onclick=()=>saveBlob(new Blob([JSON.stringify({app:'nai-studio',presets:getPresets(),lib:LIB,macros:MACROS},null,1)],{type:'application/json'}),'nai-studio-backup.json');
 $('#pImp').onclick=()=>$('#pFile').click();
 $('#pFile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -1093,6 +1204,7 @@ $('#pFile').onchange=async e=>{
   const d=JSON.parse(await f.text());if(d.app!=='nai-studio')throw 0;
   if(d.presets&&typeof d.presets==='object'){LS.set('presets',{...getPresets(),...d.presets});drawPresets()}
   if(Array.isArray(d.lib)){const ids=new Set(LIB.map(i=>i.id));for(const i of d.lib)if(i&&i.id&&!ids.has(i.id)&&typeof i.text==='string')LIB.push({id:String(i.id),title:String(i.title||'無題'),kind:String(i.kind||'prompt'),text:i.text,tags:Array.isArray(i.tags)?i.tags.map(String):[],fav:!!i.fav});saveLib()}
+  if(Array.isArray(d.macros)){const ids=new Set(MACROS.map(m=>m.id));for(const m of d.macros)if(m&&m.id&&!ids.has(m.id)&&Array.isArray(m.lists))MACROS.push(cleanM(m));saveM();drawM()}
   toast('読み込みました');
  }catch(x){toast('このアプリのバックアップではありません')}
 };
@@ -1161,7 +1273,7 @@ async function usage(){try{const e=await navigator.storage.estimate();$('#usage'
 function go(t){
  for(const k of['gen','lab','batch','his','set'])$('#p-'+k).hidden=k!==t;
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
- if(t==='his')renderHistory();if(t==='set')usage();if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ()}
+ if(t==='his')renderHistory();if(t==='set')usage();if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ();drawM()}
  scrollTo(0,0);
 }
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
