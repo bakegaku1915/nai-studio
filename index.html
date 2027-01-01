@@ -1790,7 +1790,7 @@ function openShow(all,rec,back){
 function shUi(on){if(!SH)return;clearTimeout(SH.ut);$('#show').classList.toggle('ui',on);if(on)SH.ut=setTimeout(()=>shUi(false),3500)}
 async function shGo(i,dir=1,first){
  if(!SH)return;const me=SH,n=++me.seq,len=me.list.length;clearTimeout(me.t);
- if(i>=len){if(!SHS.loop){me.play=false;shPlay();return toast(SHS.until&&me.done.has(me.list[len-1].id)?'保存済みの画像まで来ました':'最後の画像です')}if(SHS.order==='rand'){const last=me.list[len-1];me.list=shOrder(me.all,null,me.start,me.done);if(len>1&&me.list[0]===last)me.list.push(me.list.shift())}i=0}
+ if(i>=len){if(!SHS.loop||SHS.until){me.play=false;shPlay();return toast(SHS.until&&me.done.has(me.list[len-1].id)?'保存済みの画像まで来ました':'最後の画像です')}if(SHS.order==='rand'){const last=me.list[len-1];me.list=shOrder(me.all,null,me.start,me.done);if(len>1&&me.list[0]===last)me.list.push(me.list.shift())}i=0}
  if(i<0)i=me.list.length-1;
  const rec=me.list[i],im=new Image(),u=URL.createObjectURL(rec.blob);im.src=u;im.alt='生成画像';im.draggable=false;
  try{await im.decode()}catch(e){}
@@ -1836,7 +1836,7 @@ function showSettings(){
  ${sl('fit','画像の大きさ',[['contain','全体を表示'],['cover','画面いっぱい（端が切れます）']])}
  ${sl('bg','背景の色',[['#000000','黒'],['#808080','グレー'],['#ffffff','白']])}
  ${sl('tap','画面をタップしたとき',[['ui','操作ボタンを出す・隠す'],['save','今の画像を保存する'],['play','一時停止・再生']])}
- ${ck('pan','表示中にゆっくり拡大する')}${ck('until','保存済みの画像まで来たら終わりにする')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('info','プロンプトを表示する')}
+ ${ck('pan','表示中にゆっくり拡大する')}${ck('until','保存済みの画像まで来たら終わりにする（繰り返しません）')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('info','プロンプトを表示する')}
  <div class="row"><button id="shreset">初期設定に戻す</button></div></div>`);
  const ap=k=>{LS.set('show',SHS);if(!SH)return;$('#show').style.background=SHS.bg;
   if(k==='order'||k==='favOnly'||k==='until'||!k){if(k==='until')SH.start=SH.rec;if(SHS.favOnly&&!SH.all.some(r=>r.fav))toast('♥の画像がないため、すべて流します');SH.list=shOrder(SH.all,SH.rec,SH.start,SH.done);const j=SH.list.findIndex(r=>r.id===SH.rec.id);SH.i=j;$('#shn').textContent=`${Math.max(0,j)+1} / ${SH.list.length}`}
