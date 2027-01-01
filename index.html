@@ -138,7 +138,7 @@ button.done{color:var(--good);border-color:var(--good)}
  </div>
  <label><span class="bar"><span style="flex:1">プロンプトガイダンスの再調整</span><b id="rescaleV">0.00</b></span><input id="rescale" type="range" min="0" max="1" step="0.02" value="0"></label>
  <div class="row">
-  <label>サンプラー<select id="sampler"><option>k_euler_ancestral</option><option>k_euler</option><option>k_dpmpp_2s_ancestral</option><option>k_dpmpp_2m</option><option>k_dpmpp_sde</option><option>ddim_v3</option></select></label>
+  <label>サンプラー<select id="sampler"><option value="k_euler_ancestral">Euler Ancestral</option><option value="k_dpmpp_2m">DPM++ 2M</option><option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option><option value="k_dpmpp_2m_sde">DPM++ 2M SDE</option><option value="k_dpmpp_sde">DPM++ SDE</option><option value="k_euler">Euler</option><option value="ddim_v3">DDIM（V3用）</option></select></label>
   <label>ノイズスケジュール<select id="noise"><option>karras</option><option>native</option><option>exponential</option><option>polyexponential</option></select></label>
  </div>
  <div class="row">
@@ -274,6 +274,8 @@ const LS={
 function syncModel(){const m=$('#model').value.trim(),o=[...$('#mpick').options].find(x=>x.value===m);$('#mpick').value=o?m:''}
 $('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
 $('#model').addEventListener('input',syncModel);
+// 送信する値は k_… のまま、表示だけNovelAIの画面と同じ名前にする
+const smpName=v=>[...$('#sampler').options].find(o=>o.value===v)?.textContent||v||'';
 const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,rescale:0,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const words=s=>s.split(/[,\n、]+/).map(x=>x.trim()).filter(Boolean);
@@ -1259,7 +1261,7 @@ function shareCard(rec){
   const blocks=[];
   if(d.p&&m.prompt)blocks.push(['PROMPT',m.prompt,14,'#e8ecf4']);
   if(d.n&&m.negative)blocks.push(['NEGATIVE',m.negative,6,'#9aa5ba']);
-  if(d.s)blocks.push(['SETTINGS',[m.model,m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,...(m.rescale?['rescale '+m.rescale]:[]),m.sampler,'seed '+m.seed].join('   '),3,'#9aa5ba']);
+  if(d.s)blocks.push(['SETTINGS',[m.model,m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,...(m.rescale?['rescale '+m.rescale]:[]),smpName(m.sampler),'seed '+m.seed].join('   '),3,'#9aa5ba']);
   for(const bl of blocks)bl.push(wrapText(mc,bl[1],iw,bl[2]));
   const H=P+ih+28+blocks.reduce((a,bl)=>a+34+bl[4].length*38+22,0)+P-(blocks.length?0:28);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
@@ -1287,7 +1289,7 @@ function openView(rec,after,list){
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラ別プロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">${i+1}人目</p><pre>${esc(c.prompt)}${c.uc?'\n\n出さない：'+esc(c.uc):''}</pre>`).join('')}`:''}
- <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(s.model)}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
+ <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(s.model)}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -1617,13 +1619,13 @@ const HELP={
  steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。'],
  scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
  rescale:['プロンプトガイダンスの再調整','CFGを上げたときに、色が濃すぎたりコントラストがきつくなったりするのを抑える数値です。',[['0','補正なし'],['0.2〜0.4','色のきつさを抑えたいときの、最初の目安'],['1に近い','補正が強く、色がくすんだり、のっぺりしたりしやすい']],'0。CFGが低めなら、0のままでも困らないことが多いです。'],
- sampler:['サンプラー','ノイズを消して絵にしていく「手順」の違いです。上手い下手というより、仕上がりのクセが変わります。',[['k_euler_ancestral','定番。途中で少しノイズを足しながら描くので、変化に富んだ絵になります。ステップ数を変えると構図も変わりやすい'],['k_euler','素直で安定。柔らかめの仕上がり。ステップ数を変えても構図が変わりにくい'],['k_dpmpp_2m','くっきりめで安定。少ないステップでもまとまりやすい'],['k_dpmpp_2s_ancestral','細部を描き込みやすい。途中でノイズを足すので、変化も出ます'],['k_dpmpp_sde','描き込みが濃く、質感が出やすい。途中でノイズを足します'],['ddim_v3','V3用の古い方式。V4以降では選ばないでください']],'k_euler_ancestral。NovelAI公式は、これとDPM++ 2M（k_dpmpp_2m）をすすめています。'],
+ sampler:['サンプラー','ノイズを消して絵にしていく「手順」の違いです。上手い下手というより、仕上がりのクセが変わります。',[['Euler Ancestral','定番。途中で少しノイズを足しながら描くので、変化に富んだ絵になります。ステップ数を変えると構図も変わりやすい'],['DPM++ 2M','くっきりめで安定。少ないステップでもまとまりやすい'],['DPM++ 2S Ancestral','細部を描き込みやすい。途中でノイズを足すので、変化も出ます'],['DPM++ 2M SDE','くっきりめで、少ないステップでもまとまりやすい。DPM++ 2Mに、途中でノイズを足す動きを加えた版です'],['DPM++ SDE','描き込みが濃く、質感が出やすい。途中でノイズを足します'],['Euler','素直で安定。柔らかめの仕上がり。ステップ数を変えても構図が変わりにくい'],['DDIM（V3用）','V3用の古い方式。V4以降では選ばないでください']],'Euler Ancestral。NovelAI公式は、これとDPM++ 2Mをすすめています。'],
  noise:['ノイズスケジュール','ノイズを「どの段階で、どれくらい」減らすかの配分です。サンプラーほど大きな違いは出ません。',[['karras','定番。終盤の仕上げに細かく時間をかけるので、細部が整いやすい'],['exponential','ノイズを一定の割合で減らします。なめらかな仕上がりになりやすい'],['polyexponential','exponentialに近い配分です。違いはわずかです'],['native','モデル本来の配分。古いモデル向けで、新しいモデルではエラーになることがあります']],'karras。ほかを試すのは、絵の細部に不満があるときだけで十分です。'],
  seed:['シード','絵の出発点になるノイズの番号です。',[['同じ番号','ほかの設定も同じなら、ほぼ同じ絵になります。プロンプトを少しだけ変えて比べたいときに便利です'],['違う番号','同じプロンプトでも、構図やポーズが変わります'],['「毎回ランダム」をオン','ここに入れた番号は使わず、毎回違う絵になります']],'普段はランダム。気に入った絵を少し直したいときだけ、その絵のシードに固定します。'],
  quality:['画質タグの自動追加','きれいに仕上げるためのタグ（best qualityなど）を、NovelAIが自動で足します。',[['オン','手軽に仕上がりが安定します。絵柄は少し「きれいめ」に寄ります'],['オフ','自分で書いたタグだけで描きます。画風にこだわるとき向き']],'オン。自分で画質タグを書いているなら、重複するのでオフでもかまいません。']
 };
 function helpSheet(k){
- const[t,lead,rows,tip]=HELP[k],c=$('#'+k),cur=k==='sampler'||k==='noise'?c.value:'';
+ const[t,lead,rows,tip]=HELP[k],c=$('#'+k),cur=k==='sampler'||k==='noise'?c.selectedOptions[0]?.textContent:'';
  const el=sheet(`<h2 style="margin-top:0">${t}</h2><p>${lead}</p><dl class="hp">${rows.map(([a,b])=>`<dt>${a}${a===cur?' <span class="now">今の設定</span>':''}</dt><dd>${b}</dd>`).join('')}</dl><p class="tip"><b>迷ったら：</b>${tip}</p><p class="mute" style="margin:14px 0 6px">ほかの項目</p><div class="row" style="gap:6px">${Object.keys(HELP).filter(x=>x!==k).map(x=>`<button class="chip" data-help="${x}">${HELP[x][0]}</button>`).join('')}</div>`);
  el.scrollTop=0;el.parentElement.scrollTop=0;
 }
@@ -1713,7 +1715,7 @@ $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
  all.sort((a,b)=>b.createdAt-a.createdAt);
- const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${r.settings.model}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${r.settings.sampler}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
+ const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${r.settings.model}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${smpName(r.settings.sampler)}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
  saveBlob(new Blob([txt],{type:'text/plain'}),'nai-prompts.txt');
 };
 async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
