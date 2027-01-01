@@ -321,7 +321,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)}
 const LS={
  get(k,d){try{const v=localStorage.getItem('nai.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
- set(k,v){try{localStorage.setItem('nai.'+k,JSON.stringify(v))}catch(e){}}
+ set(k,v){try{localStorage.setItem('nai.'+k,JSON.stringify(v))}catch(e){if(!LS.ng){LS.ng=true;toast('設定を保存できませんでした。端末の空き容量を確かめてください')}}}
 };
 function syncModel(){const id=$('#model').value.trim(),m=id.replace(/(diffusion-5-full)-medium$/,'$1');$('#mode').value=m===id?'':'1';$('#modeL').hidden=!/diffusion-5-full$/.test(m);const o=[...$('#mpick').options].find(x=>x.value===m);$('#mpick').value=o?m:''}
 $('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
@@ -2002,11 +2002,17 @@ function mPrep(m){
  if(/diffusion-[5-9]/.test(s.model))warn.push(hasUsage()&&opusHave()<=0?'Opus残量がないため、Anlasを使います。':'V5はOpus残量を使います。');
  return{s,base,total,mid,warn};
 }
-const guardHtml=()=>{const o=gOpt();return `<div class="lib" id="gdb"><b>自動で止める条件</b><label>Opus残量がなくなったら<select data-g="opus"><option value="stop"${o.opus==='stop'?' selected':''}>止める</option><option value="go"${o.opus==='go'?' selected':''}>Anlasを使って続ける</option></select></label>
+const guardHtml=()=>{const o=gOpt();return `<div class="lib" id="gdb"><b>自動で止める条件</b>${LS.get('mguard',null)?'<p class="mute" style="margin:0">前回の条件を引き継いでいます。</p>':''}<label>Opus残量がなくなったら<select data-g="opus"><option value="stop"${o.opus==='stop'?' selected':''}>止める</option><option value="go"${o.opus==='go'?' selected':''}>Anlasを使って続ける</option></select></label>
  <label>残しておくAnlas（これより減る前に止める）<input data-g="min" type="number" inputmode="numeric" min="0" step="1" value="${o.min||''}" placeholder="0（なくなるまで使う）"></label>
  <p class="mute" style="margin:0">${SUB?`今のAnlas：${anlasNow().toLocaleString('ja-JP')}（${anlasSplit()}）${hasUsage()?`・Opus残量：${Math.round(opusHave())}%`:''}`:'今は残量を確認できていません。確認できないままだと、自動では止まりません。'}</p></div>`};
 /* 入れた条件は、次のマクロにも使う */
-document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.g;if(!k||!e.target.closest('#gdb'))return;const o=gOpt();o[k]=k==='min'?Math.max(0,Math.floor(+e.target.value||0)):e.target.value;LS.set('mguard',o)});
+function guardSave(){
+ const b=$('#gdb');if(!b)return;const o=gOpt();o.opus=b.querySelector('[data-g=opus]').value;o.min=Math.max(0,Math.floor(+b.querySelector('[data-g=min]').value||0));
+ if(JSON.stringify(o)!==JSON.stringify(gOpt())||!LS.get('mguard',null))LS.set('mguard',o);
+}
+for(const n of['input','change'])document.addEventListener(n,e=>{if(e.target.dataset&&e.target.dataset.g&&e.target.closest('#gdb'))guardSave()});
+// 始めるときにも、画面に出ている条件をそのまま残す
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#sheet [data-go],#cgo,#cres'))guardSave()},true);
 function askMacro(m){
  if(busy)return;
  const q=mPrep(m);if(q.err)return toast(q.err);const{s,base,total,mid,warn}=q;
