@@ -1365,15 +1365,18 @@ async function withRetry(f,waits,signal,say){
    始めた時点でOpus残量がなかったときだけ、（確認画面で見た）Anlasでの生成を続ける */
 const anlasNow=()=>{const x=SUB&&SUB.trainingStepsLeft||{};return(+x.fixedTrainingStepsLeft||0)+(+x.purchasedTrainingSteps||0)};
 const hasUsage=()=>!!(SUB&&SUB.usage&&SUB.usage.percent!=null);
-const guardNew=()=>({paid:hasUsage()&&opusHave()<=0,at:-99,spent:0,last:0});
+/* マクロを止める条件。opus：Opus残量がなくなったとき（stop＝止める／go＝Anlasで続ける）、min：残しておくAnlas */
+const gOpt=()=>({opus:'stop',min:0,...LS.get('mguard',{})});
+const guardNew=()=>({...gOpt(),paid:gOpt().opus==='go'||hasUsage()&&opusHave()<=0,at:-99,spent:0,last:0});
 async function guardStop(s,i,g){
  let c=costOf(s);const bar=opusNow(s)!==null,need=()=>c.per+c.once;
  if(!bar&&!need()&&SUB)return '';   // どちらも使わない設定
  g.spent+=g.last;g.last=0;
- if(i-g.at>=5||!SUB||bar&&hasUsage()&&opusHave()<=3||need()&&anlasNow()-g.spent<need()*8)try{await loadAnlas();g.at=i;g.spent=0}catch(e){}
+ if(i-g.at>=5||!SUB||bar&&hasUsage()&&opusHave()<=3||need()&&anlasNow()-g.spent-g.min<need()*8)try{await loadAnlas();g.at=i;g.spent=0}catch(e){}
  if(!SUB)return '';
  if(bar&&SUB.tier>=3&&hasUsage()&&opusHave()<=0&&!g.paid)return 'Opus残量がなくなったため、止めました。';
  c=costOf(s);const a=anlasNow()-g.spent;
+ if(need()&&need()<=a&&a-need()<g.min)return `Anlasを${g.min.toLocaleString('ja-JP')}残すため、止めました（次の1枚に約${need()}、残り約${a.toLocaleString('ja-JP')}）。`;
  if(need()>a)return `Anlasが足りなくなるため、止めました（次の1枚に約${need()}、残り${Math.max(0,a).toLocaleString('ja-JP')}）。`;
  g.last=need();return '';
 }
@@ -1807,10 +1810,14 @@ function mPrep(m){
  if(w*h>1048576||st>28)warn.push('サイズかステップ数が大きいため、OpusでもAnlasを使います。');
  if((s.vibes||[]).length||(s.crefs||[]).length)warn.push('ポーションやキャラクター参照を使うため、Anlasがかかることがあります。');
  if(s.i2i)warn.push('「画像から生成」がオンです。1枚ごとにAnlasを使います。');
- if(/diffusion-[5-9]/.test(s.model))warn.push(hasUsage()&&opusHave()<=0?'Opus残量がないため、Anlasを使います。':'V5はOpus残量を使います。なくなると自動で止まります。');
+ if(/diffusion-[5-9]/.test(s.model))warn.push(hasUsage()&&opusHave()<=0?'Opus残量がないため、Anlasを使います。':'V5はOpus残量を使います。');
  return{s,base,total,mid,warn};
 }
-const GUARD_TXT=()=>SUB?'途中でAnlasかOpus残量が足りなくなると、自動で止まります。':'今は残量を確認できていません。確認できないままだと、残量での自動停止は働きません。';
+const guardHtml=()=>{const o=gOpt();return `<div class="lib" id="gdb"><b>自動で止める条件</b><label>Opus残量がなくなったら<select data-g="opus"><option value="stop"${o.opus==='stop'?' selected':''}>止める</option><option value="go"${o.opus==='go'?' selected':''}>Anlasを使って続ける</option></select></label>
+ <label>残しておくAnlas（これより減る前に止める）<input data-g="min" type="number" inputmode="numeric" min="0" step="1" value="${o.min||''}" placeholder="0（なくなるまで使う）"></label>
+ <p class="mute" style="margin:0">${SUB?`今のAnlas：${anlasNow().toLocaleString('ja-JP')}${hasUsage()?`・Opus残量：${Math.round(opusHave())}%`:''}`:'今は残量を確認できていません。確認できないままだと、自動では止まりません。'}</p></div>`};
+/* 入れた条件は、次のマクロにも使う */
+document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.g;if(!k||!e.target.closest('#gdb'))return;const o=gOpt();o[k]=k==='min'?Math.max(0,Math.floor(+e.target.value||0)):e.target.value;LS.set('mguard',o)});
 function askMacro(m){
  if(busy)return;
  const q=mPrep(m);if(q.err)return toast(q.err);const{s,base,total,mid,warn}=q;
@@ -1820,7 +1827,7 @@ function askMacro(m){
  <p class="mute">${esc(mdlName(s.model))}・${s.w}×${s.h}・${s.steps}ステップ・${m.wait}秒間隔。終わるまでこの画面を開いたままにしてください。</p>
  <p class="mute">${costText(s,n(from))}</p>
  ${warn.map(t=>`<p style="color:var(--bad)">${t}</p>`).join('')}
- <p class="mute">${GUARD_TXT()}</p>
+ ${guardHtml()}
  <div class="row"><button class="pri" data-go="${from}">${mid?'続きから始める':'始める'}</button>${mid?'<button data-go="0">最初から</button>':''}</div>`);
  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSheet();runMacro(m,s,base,+b.dataset.go,total)});
 }
@@ -1847,13 +1854,13 @@ function chainSheet(){
  CPICK=CPICK.filter(id=>MACROS.some(m=>m.id===id));
  const left=chainLeft(),ln=left.reduce((a,c)=>a+c.n-c.done,0),by=id=>MACROS.find(m=>m.id===id);
  const el=sheet(`<h2 style="margin-top:0">マクロを続けて実行</h2>${left.length?`<div class="lib"><b>前回の続きがあります（残り${ln}枚）</b><div class="mute">${left.map(c=>esc(by(c.id).name)+' '+(c.n-c.done)+'枚').join(' → ')}</div><div class="row"><button class="pri" id="cres">前回の続きから</button></div></div>`:''}
- <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div><div class="row"><button class="pri" id="cgo">始める</button></div>`);
+ <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div>${guardHtml()}<div class="row"><button class="pri" id="cgo">始める</button></div>`);
  let plan=[];
  const draw=()=>{
   el.querySelector('#cl').innerHTML=MACROS.map(m=>{const k=CPICK.indexOf(m.id);return `<button class="chip${k<0?'':' on'}" data-c="${esc(m.id)}" aria-pressed="${k>=0}">${k<0?'':`<b>${k+1}.</b> `}${esc(m.name)}</button>`}).join('');
   plan=CPICK.map(id=>{const m=by(id),q=mPrep(m),from=q.mid?m.pos:0;return{m,q,from,n:q.err?0:Math.min(m.max,q.total-from)}});
   const bad=plan.some(x=>x.q.err),n=plan.reduce((a,x)=>a+x.n,0);
-  el.querySelector('#cs').innerHTML=plan.length?`<p><b>合計${n}枚を生成します</b></p>${plan.map((x,i)=>`<p class="mute">${i+1}. ${esc(x.m.name)}：${x.q.err?`<span style="color:var(--bad)">${esc(x.q.err)}</span>`:`${x.n}枚${x.from?`（続きの${x.from+1}枚目から）`:''}・${costText(x.q.s,x.n)}`}</p>`).join('')}${[...new Set(plan.flatMap(x=>x.q.warn||[]))].map(w=>`<p style="color:var(--bad)">${w}</p>`).join('')}<p class="mute">${GUARD_TXT()}</p><p class="mute">終わるまでこの画面を開いたままにしてください。途中で止まっても、続きから再開できます。</p>`:'';
+  el.querySelector('#cs').innerHTML=plan.length?`<p><b>合計${n}枚を生成します</b></p>${plan.map((x,i)=>`<p class="mute">${i+1}. ${esc(x.m.name)}：${x.q.err?`<span style="color:var(--bad)">${esc(x.q.err)}</span>`:`${x.n}枚${x.from?`（続きの${x.from+1}枚目から）`:''}・${costText(x.q.s,x.n)}`}</p>`).join('')}${[...new Set(plan.flatMap(x=>x.q.warn||[]))].map(w=>`<p style="color:var(--bad)">${w}</p>`).join('')}<p class="mute">終わるまでこの画面を開いたままにしてください。途中で止まっても、続きから再開できます。</p>`:'';
   el.querySelector('#cgo').disabled=!plan.length||bad;
  };
  draw();
