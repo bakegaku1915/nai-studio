@@ -200,7 +200,7 @@ button.done{color:var(--good);border-color:var(--good)}
   </div>
  </details>
  <div class="row"><button id="gen" class="pri" style="flex:1 1 60%">生成</button><button id="stop" hidden>停止</button></div>
- <div id="cost" class="mute"></div>
+ <div id="cost" class="mute"></div><p id="opusI" class="mute" hidden></p>
  <div id="status" class="st mute" role="status"></div>
  <div id="res" class="res"></div>
 </section>
@@ -967,7 +967,7 @@ function costText(s,n){
  return `消費の目安：${t?'約'+t.toLocaleString('ja-JP'):'0'} Anlas`+(n>1&&c.per?`（1枚 約${c.per}）`:'')+(c.once?`（ポーション変換 ${c.once} を含む・初回だけ）`:'')+(c.bar?'・V5のOpus残量を使います':'')+(c.known?'':'（プラン未確認。Opusの無料分は引いていません）');
 }
 let costT;
-function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
+function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();drawOpusI(s);$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
 
 /* ---------- 部分修正（Inpaint） ---------- */
 let PT=null;
@@ -1686,6 +1686,28 @@ async function fetchSub(token){
  return r.json();
 }
 const fmtWait=s=>s>=3600?Math.floor(s/3600)+'時間'+(Math.round(s%3600/60)?Math.round(s%3600/60)+'分':''):Math.max(1,Math.round(s/60))+'分';
+/* Opus残量の見込み。公式の説明：100%で約1,730枚（V5・普通サイズ・23ステップ）、消費は画素数とステップ数で増え、Mediumは約42%少ない。
+   timeUntilNextPercent は1%回復するのにかかる秒数（7888秒＝1日約11%で、公式の回復ペースと合う）。想定外の値なら遅いほうのペースで数える */
+const opusPer=()=>{const t=+SUB?.usage?.timeUntilNextPercent;return t>=5500&&t<=9000?t:7888};
+const opusHave=()=>{const u=SUB.usage;return(u.isNegative?0:Math.max(0,+u.percent||0))+Math.max(0,+u.purchasedPercent||0)};
+const opusW=(a,st,med)=>a*(2.951823174884865e-6+5.753298233447344e-7*(med?23:st))/(med?1.75:1);
+const opusCount=(w,h,st,med)=>{const n=opusHave()/100*1730*opusW(832*1216,23)/opusW(w*h,st,med);return n>=100?Math.floor(n/10)*10:Math.floor(n)};
+function opusFull(){
+ const u=SUB.usage,left=100-(u.isNegative?0:Math.max(0,+u.percent||0));if(left<=0)return null;
+ const s=left*opusPer(),h=Math.max(1,Math.round(s/3600)),d=new Date(Date.now()+s*1000);
+ return{t:(h>=24?Math.floor(h/24)+'日':'')+(h%24?h%24+'時間':''),at:`${d.getMonth()+1}月${d.getDate()}日 ${d.getHours()}時ごろ`};
+}
+/* 今の設定がOpus残量の対象なら、あと何枚か。対象外は null */
+function opusNow(s){
+ let x={};try{x=extraOf(s)}catch(e){}
+ const w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||s.steps);
+ return/diffusion-[5-9]/.test(s.model)&&w*h<=1048576&&st<=28&&!s.i2i&&!s.inpaint?opusCount(w,h,st,/medium/.test(s.model)):null;
+}
+function drawOpusI(s){
+ const el=$('#opusI'),u=SUB&&SUB.usage;if(!u||u.percent==null||!/diffusion-[5-9]/.test(s.model)){el.hidden=true;return}
+ const n=opusNow(s),f=opusFull();el.hidden=false;
+ el.textContent=`Opus残量 ${u.isNegative?0:u.percent}%：${n===null?'今の設定では使いません':`今の設定であと約${n.toLocaleString('ja-JP')}枚`}・${f?'満タンまで約'+f.t:'満タンです'}`;
+}
 function drawOpus(){
  drawCost();
  const u=SUB&&SUB.usage,el=$('#opus');
@@ -1703,11 +1725,14 @@ async function loadAnlas(){
 }
 function opusSheet(){
  const u=SUB&&SUB.usage;if(!u)return;
- const t=SUB.trainingStepsLeft||{};
+ const t=SUB.trainingStepsLeft||{},f=opusFull(),now=opusNow(collect());
  sheet(`<h2 style="margin-top:0">残量</h2>
  <p><b>Opus生成（V5）：${u.isNegative?'使い切りました':'残り '+u.percent+'%'}</b></p>
  ${u.isNegative?'<p class="bad" style="color:var(--bad)">回復するまで、V5の生成はAnlasを使います。</p>':''}
- ${u.timeUntilNextPercent>0?`<p class="mute">あと約${fmtWait(u.timeUntilNextPercent)}で1%回復します。</p>`:u.percent>=100?'<p class="mute">満タンです（これ以上は回復しません）。</p>':''}
+ ${f?`<p>満タンまで：<b>約${f.t}</b>（${f.at}）</p><p class="mute">約${fmtWait(opusPer())}ごとに1%、1日で約${Math.round(86400/opusPer())}%回復します。使わずにいた場合の時間です。</p>`:'<p>満タンです（これ以上は回復しません）。</p>'}
+ <p>生成できる枚数：${now===null?'今の設定は、Opus残量の対象外です':`今の設定で<b>あと約${now.toLocaleString('ja-JP')}枚</b>`}</p>
+ <p class="mute">普通サイズ（832×1216）の場合<br>${[['V5 Full・Curated、23ステップ',23,0],['V5 Full・Curated、28ステップ',28,0],['V5 Full Medium',23,1]].map(([l,st,m])=>`${l}：約${opusCount(832,1216,st,m).toLocaleString('ja-JP')}枚`).join('<br>')}</p>
+ <p class="mute">枚数は、公式の「100%で約1,730枚（23ステップ）」から計算した目安です。</p>
  ${u.purchasedPercent>0?`<p class="mute">追加購入分：${u.purchasedPercent}%</p>`:''}
  <p class="mute">V5を、通常サイズ（1024×1024相当まで）・28ステップ以下・1枚ずつで生成すると、AnlasではなくこのOpus枠を使います。V4.5以前のモデルは枠を使いません。</p>
  <p><b>Anlas：${((+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0)).toLocaleString('ja-JP')}</b></p>
