@@ -202,7 +202,7 @@ button.done{color:var(--good);border-color:var(--good)}
 <section id="p-batch" class="col" hidden>
  <h2 style="margin-top:0">マクロ</h2>
  <p class="mute">表情やポーズのリストを登録しておくと、1つずつ差し替えながら自動で順番に生成します。途中で止めても続きから再開できます。</p>
- <div class="row"><button id="mNew" class="pri">マクロを作る</button></div>
+ <div class="row"><button id="mNew" class="pri">マクロを作る</button><button id="mChain">続けて実行</button></div>
  <div id="medit" class="lib" hidden></div>
  <div id="mlist" class="col"></div>
  <div class="row"><button id="mstop" class="bad" hidden>停止</button></div>
@@ -1052,7 +1052,7 @@ $('#hsave').onclick=()=>{if(!hsel||!hsel.size)return toast('画像を選んで�
 /* ---------- generate ---------- */
 let busy=false,ctl=null;
 const rnd=()=>Math.floor(Math.random()*4294967295);
-function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun','#qRestart'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
+function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
 const stFn=el=>(m,err)=>{el.textContent=m;el.className='st '+(err?'err':'mute')};
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
@@ -1132,20 +1132,20 @@ async function runJobs(jobs,box,st,append,opt={}){
  let done=0,failed=false;const vst={memo:new Map()};
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
-  const j0=jobs[i];let j=j0;
+  const j0=jobs[i],lb=[j0.tag,j0.label].filter(Boolean).join('：');let j=j0;
   try{j={...j0,s:{...j0.s,prompt:resolveChunks(j0.s.prompt),negative:resolveChunks(j0.s.negative),chars:(j0.s.chars||[]).map(c=>({...c,prompt:resolveChunks(c.prompt),uc:resolveChunks(c.uc)}))}}}catch(e){st(e.message,true);failed=true;break}
-  st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
+  st(`生成中 ${i+1}/${jobs.length}`+(lb?`（${lb}）`:''));
   try{
    const blobs=await withRetry(async()=>{
     const vp=await vibeParams(j.s,token,ctl.signal,vst,m=>st(m+`（${i+1}/${jobs.length}）`));
-    if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
+    if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(lb?`（${lb}）`:''));
     return await requestImage(j.s,j.seed,{...vp,...(await crefParams(j.s,vst)),...(await srcParams(j.s,vst)),...(j.extra||{})},token,ctl.signal);
    },opt.retry,ctl.signal,m=>st(m+`（${i+1}/${jobs.length}）`));
    for(const b of blobs){const rec=await keepRec(b,j.s,j.seed,j.label);showResult(rec,box,append);opt.onRec&&opt.onRec(rec);done++}
    HTAGS=null;
    opt.onDone&&opt.onDone(i);
   }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
-  if(i<jobs.length-1)for(const end=Date.now()+(opt.wait||800);Date.now()<end&&!ctl.signal.aborted;)await sleep(Math.min(200,Math.max(1,end-Date.now())));
+  if(i<jobs.length-1)for(const end=Date.now()+(j0.wait||opt.wait||800);Date.now()<end&&!ctl.signal.aborted;)await sleep(Math.min(200,Math.max(1,end-Date.now())));
  }
  setBusy(false);lock&&lock.release().catch(()=>{});
  if(!failed)st(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
@@ -1453,6 +1453,7 @@ function mPicks(m,i){
  const out=[];for(let j=m.lists.length-1;j>=0;j--){const a=m.lists[j].items;out[j]=a[k%a.length];k=Math.floor(k/a.length)}
  return out;
 }
+const mSig=x=>JSON.stringify([x.lists,x.mode,x.n]);
 const toName=t=>t?t+'人目':'全体';
 /* リストの中身を、【リスト名】の場所か「入れる先」（全体・n人目）に入れる。いないキャラは作る */
 function mApply(m,base,chars,picks){
@@ -1506,7 +1507,7 @@ $('#medit').onclick=e=>{
  const no=lists.find(l=>!l.items.length);if(no)return toast('「'+no.name+'」の中身が空です');
  const old=MACROS.find(x=>x.id===MED.id),m=cleanM({...MED,lists,s:MED.src==='save'?collect():MED.src==='keep'?MED.s:null});
  // 並びが変わったら、途中の番号は意味がなくなるので最初に戻す
- const sig=x=>JSON.stringify([x.lists,x.mode,x.n]);if(old)m.pos=sig(old)===sig(m)?old.pos:0;
+ if(old)m.pos=mSig(old)===mSig(m)?old.pos:0;
  if(old)MACROS[MACROS.indexOf(old)]=m;else MACROS.unshift(m);
  saveM();MED=null;drawMed();drawM();toast('保存しました');
 };
@@ -1518,18 +1519,22 @@ $('#mlist').onclick=e=>{
  else if(a==='copy'){MACROS.splice(MACROS.indexOf(m)+1,0,{...JSON.parse(JSON.stringify(m)),id:nid(),name:m.name+' のコピー',pos:0});saveM();drawM()}
  else if(a==='del'&&confirm('マクロ「'+m.name+'」を削除しますか？')){if(MED&&MED.id===m.id){MED=null;drawMed()}MACROS=MACROS.filter(x=>x!==m);saveM();drawM()}
 };
-function askMacro(m){
- if(busy)return;
- const s={...(m.s||collect()),count:1},base=m.prompt||s.prompt;
+/* 実行前の確認。問題があれば err、Anlasなどの注意は warn に入る */
+function mPrep(m){
+ const s={...(m.s||collect()),count:1},base=m.prompt||s.prompt,total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total,warn=[];
  const bad=[...[base,...(s.chars||[]).filter(c=>c.on).flatMap(c=>[c.prompt,c.uc])].join('\n').matchAll(/【([^】]+)】/g)].find(x=>!m.lists.some(l=>l.name===x[1].trim()));
- if(bad)return toast('「'+bad[1]+'」というリストがありません');
- const total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total;
- const err=check({...s,...mApply(m,base,s.chars,mPicks(m,0))});if(err)return toast(err);
- const x=extraOf(s),w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||s.steps),warn=[];
+ if(bad)return{err:'「'+bad[1]+'」というリストがありません'};
+ const err=check({...s,...mApply(m,base,s.chars,mPicks(m,0))});if(err)return{err};
+ const x=extraOf(s),w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||s.steps);
  if(w*h>1048576||st>28)warn.push('サイズかステップ数が大きいため、OpusでもAnlasを使います。');
  if((s.vibes||[]).length||(s.crefs||[]).length)warn.push('ポーションやキャラクター参照を使うため、Anlasがかかることがあります。');
  if(s.i2i)warn.push('「画像から生成」がオンです。1枚ごとにAnlasを使います。');
  if(/diffusion-[5-9]/.test(s.model))warn.push('V5はOpus生成の残量を使います。なくなるとAnlasを使います。');
+ return{s,base,total,mid,warn};
+}
+function askMacro(m){
+ if(busy)return;
+ const q=mPrep(m);if(q.err)return toast(q.err);const{s,base,total,mid,warn}=q;
  const from=mid?m.pos:0,n=f=>Math.min(m.max,total-f),ex=mApply(m,base,s.chars,mPicks(m,from));
  const el=sheet(`<h2 style="margin-top:0">${esc(m.name)}</h2><p><b>${n(from)}枚を生成します</b>${m.mode==='rand'?'':`（全${total.toLocaleString('ja-JP')}枚のうち ${from+1}〜${from+n(from)}枚目）`}</p>
  <p class="mute">1枚目の例：</p><pre>${esc(ex.prompt)}${ex.chars.map((c,i)=>c.on&&c.prompt.trim()?`\n\n［${i+1}人目］${esc(c.prompt)}`:'').join('')}</pre>
@@ -1539,15 +1544,55 @@ function askMacro(m){
  <div class="row"><button class="pri" data-go="${from}">${mid?'続きから始める':'始める'}</button>${mid?'<button data-go="0">最初から</button>':''}</div>`);
  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSheet();runMacro(m,s,base,+b.dataset.go,total)});
 }
+/* from番目からn枚ぶん。続きのときは前回のシードを引き継ぐ */
+function mJobs(m,s,base,from,n){
+ if(!from||m.seed==null)m.seed=/^\d+$/.test(s.seed)?+s.seed:rnd();
+ const jobs=[],extra=extraOf(s);
+ for(let i=from;i<from+n;i++){const p=mPicks(m,i);jobs.push({s:{...s,...mApply(m,base,s.chars,p)},extra,label:p.map((x,k)=>m.lists[k].to?m.lists[k].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd()})}
+ return jobs;
+}
 async function runMacro(m,s,base,from,total){
  if(busy)return;
- const seq=m.mode!=='rand';
- if(!from||m.seed==null)m.seed=/^\d+$/.test(s.seed)?+s.seed:rnd();
+ const seq=m.mode!=='rand',jobs=mJobs(m,s,base,from,Math.min(m.max,total-from));
  if(seq)m.pos=from;saveM();
- const jobs=[],extra=extraOf(s);
- for(let i=from;i<Math.min(total,from+m.max);i++){const p=mPicks(m,i);jobs.push({s:{...s,...mApply(m,base,s.chars,p)},extra,label:p.map((x,k)=>m.lists[k].to?m.lists[k].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd()})}
  [...$('#mres').children].forEach(dropCard);
- await runJobs(jobs,$('#mres'),stFn($('#mst')),true,{confirmed:true,wake:true,wait:m.wait*1000,onDone:i=>{if(seq){m.pos=from+i+1;saveM()}}});
+ await runJobs(jobs,$('#mres'),stFn($('#mst')),true,{confirmed:true,wake:true,retry:RETRY,wait:m.wait*1000,onDone:i=>{if(seq){m.pos=from+i+1;saveM()}}});
+ drawM();
+}
+/* マクロの連続実行。CHAIN は途中で止まったときの残り（マクロごとに from から n 枚中 done 枚まで済み） */
+let CHAIN=LS.get('mchain',null),CPICK=LS.get('mpick',[]);
+const saveChain=()=>LS.set('mchain',CHAIN),chainLeft=()=>(Array.isArray(CHAIN)?CHAIN:[]).filter(c=>c.done<c.n&&MACROS.some(m=>m.id===c.id&&mSig(m)===c.sig));
+function chainSheet(){
+ if(busy)return;if(!MACROS.length)return toast('先にマクロを作ってください');
+ CPICK=CPICK.filter(id=>MACROS.some(m=>m.id===id));
+ const left=chainLeft(),ln=left.reduce((a,c)=>a+c.n-c.done,0),by=id=>MACROS.find(m=>m.id===id);
+ const el=sheet(`<h2 style="margin-top:0">マクロを続けて実行</h2>${left.length?`<div class="lib"><b>前回の続きがあります（残り${ln}枚）</b><div class="mute">${left.map(c=>esc(by(c.id).name)+' '+(c.n-c.done)+'枚').join(' → ')}</div><div class="row"><button class="pri" id="cres">前回の続きから</button></div></div>`:''}
+ <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div><div class="row"><button class="pri" id="cgo">始める</button></div>`);
+ let plan=[];
+ const draw=()=>{
+  el.querySelector('#cl').innerHTML=MACROS.map(m=>{const k=CPICK.indexOf(m.id);return `<button class="chip${k<0?'':' on'}" data-c="${esc(m.id)}" aria-pressed="${k>=0}">${k<0?'':`<b>${k+1}.</b> `}${esc(m.name)}</button>`}).join('');
+  plan=CPICK.map(id=>{const m=by(id),q=mPrep(m),from=q.mid?m.pos:0;return{m,q,from,n:q.err?0:Math.min(m.max,q.total-from)}});
+  const bad=plan.some(x=>x.q.err),n=plan.reduce((a,x)=>a+x.n,0);
+  el.querySelector('#cs').innerHTML=plan.length?`<p><b>合計${n}枚を生成します</b></p>${plan.map((x,i)=>`<p class="mute">${i+1}. ${esc(x.m.name)}：${x.q.err?`<span style="color:var(--bad)">${esc(x.q.err)}</span>`:`${x.n}枚${x.from?`（続きの${x.from+1}枚目から）`:''}・${costText(x.q.s,x.n)}`}</p>`).join('')}${[...new Set(plan.flatMap(x=>x.q.warn||[]))].map(w=>`<p style="color:var(--bad)">${w}</p>`).join('')}<p class="mute">終わるまでこの画面を開いたままにしてください。途中で止まっても、続きから再開できます。</p>`:'';
+  el.querySelector('#cgo').disabled=!plan.length||bad;
+ };
+ draw();
+ el.querySelector('#cl').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const k=CPICK.indexOf(b.dataset.c);if(k<0)CPICK.push(b.dataset.c);else CPICK.splice(k,1);LS.set('mpick',CPICK);draw()};
+ el.querySelector('#cgo').onclick=()=>{if(chainLeft().length&&!confirm('前回の続きは消えます。新しく始めますか？'))return;closeSheet();runChain(plan.map(x=>({id:x.m.id,sig:mSig(x.m),from:x.from,n:x.n,done:0})),true)};
+ const cr=el.querySelector('#cres');if(cr)cr.onclick=()=>{closeSheet();runChain(left,false)};
+}
+$('#mChain').onclick=chainSheet;
+async function runChain(list,fresh){
+ if(busy)return;
+ const jobs=[],own=[];
+ for(const c of list){
+  const m=MACROS.find(x=>x.id===c.id),q=mPrep(m);if(q.err)return toast(`「${m.name}」：${q.err}`);
+  for(const j of mJobs(m,q.s,q.base,c.from+c.done,c.n-c.done)){jobs.push({...j,tag:m.name,wait:m.wait*1000});own.push([c,m])}
+ }
+ if(fresh)[...$('#mres').children].forEach(dropCard);
+ await runJobs(jobs,$('#mres'),stFn($('#mst')),true,{confirmed:true,wake:true,retry:RETRY,onStart:()=>{CHAIN=list;saveChain();saveM()},onDone:i=>{
+  const[c,m]=own[i];c.done++;if(m.mode!=='rand'){m.pos=c.from+c.done;saveM()}saveChain()}});
+ if(!chainLeft().length){CHAIN=null;saveChain()}
  drawM();
 }
 /* ---------- presets ---------- */
