@@ -215,8 +215,8 @@ button.done{color:var(--good);border-color:var(--good)}
  <label class="inline"><input type="checkbox" id="bsame" checked>同じシードで比べる（違いがわかりやすい）</label>
  <div class="row"><button id="bRun" class="pri" style="flex:1 1 60%">比べて生成</button></div>
  <h2>順番に生成（キュー）</h2>
- <p class="mute">今の「生成」タブの設定をキューに積んで、まとめて順番に生成します。アプリを開いている間だけ動きます。</p>
- <div class="row"><button id="qAdd">今の設定をキューに追加</button><button id="qRun" class="pri">キューを実行</button><button id="qClear" class="bad">空にする</button></div>
+ <p class="mute">今の「生成」タブの設定をキューに積んで、まとめて順番に生成します。途中で止まっても続きから再開でき、通信が切れたときは自動でやり直します。アプリを開いている間だけ動きます。</p>
+ <div class="row"><button id="qAdd">今の設定をキューに追加</button><button id="qRun" class="pri">キューを実行</button><button id="qRestart" hidden>最初から実行</button><button id="qClear" class="bad">空にする</button></div>
  <div id="qlist" class="col"></div>
  <div class="row"><button id="bstop" hidden>停止</button></div>
  <div id="bst" class="st mute" role="status"></div>
@@ -1052,7 +1052,7 @@ $('#hsave').onclick=()=>{if(!hsel||!hsel.size)return toast('画像を選んで�
 /* ---------- generate ---------- */
 let busy=false,ctl=null;
 const rnd=()=>Math.floor(Math.random()*4294967295);
-function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
+function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun','#qRestart'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
 const stFn=el=>(m,err)=>{el.textContent=m;el.className='st '+(err?'err':'mute')};
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
@@ -1110,11 +1110,24 @@ function resolveChunks(t,depth=0){
  });
  return depth?out:out.replace(/\|\|([\s\S]*?)\|\|/g,(m,g)=>{const o=g.split('|').map(x=>x.trim()).filter(Boolean);return o.length?o[Math.floor(Math.random()*o.length)]:''}).replace(/,(\s*,)+/g,',');
 }
+/* 通信の失敗や混雑だけ、間をあけてやり直す。トークンやAnlas不足など、直さないと通らないものはすぐ止める */
+const RETRY=[5,15,30];
+async function withRetry(f,waits,signal,say){
+ for(let t=0;;t++){
+  try{return await f()}catch(e){
+   if(!waits||t>=waits.length||signal.aborted||!(e instanceof TypeError||e instanceof ApiError&&(e.status===429||e.status>=500)))throw e;
+   const end=Date.now()+waits[t]*1000;
+   while(!signal.aborted){const off=document.hidden||navigator.onLine===false,left=end-Date.now();if(left<=0&&!off)break;say(left>0?`うまくつながらないため、${Math.ceil(left/1000)}秒後にやり直します ${t+1}/${waits.length}回目`:'通信が戻るのを待っています');await sleep(200)}
+   if(signal.aborted)throw new DOMException('','AbortError');
+   say('やり直しています');
+  }
+ }
+}
 async function runJobs(jobs,box,st,append,opt={}){
  const token=(LS.get('token','')||'').trim();
  if(!token){toast('先にトークンを設定してください');go('set');return}
  if(!opt.confirmed&&jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
- setBusy(true);ctl=new AbortController();st('');
+ setBusy(true);ctl=new AbortController();st('');opt.onStart&&opt.onStart();
  let lock=null;if(opt.wake)try{lock=await navigator.wakeLock.request('screen')}catch(e){}
  let done=0,failed=false;const vst={memo:new Map()};
  for(let i=0;i<jobs.length;i++){
@@ -1123,9 +1136,11 @@ async function runJobs(jobs,box,st,append,opt={}){
   try{j={...j0,s:{...j0.s,prompt:resolveChunks(j0.s.prompt),negative:resolveChunks(j0.s.negative),chars:(j0.s.chars||[]).map(c=>({...c,prompt:resolveChunks(c.prompt),uc:resolveChunks(c.uc)}))}}}catch(e){st(e.message,true);failed=true;break}
   st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
   try{
-   const vp=await vibeParams(j.s,token,ctl.signal,vst,m=>st(m+`（${i+1}/${jobs.length}）`));
-   if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
-   const blobs=await requestImage(j.s,j.seed,{...vp,...(await crefParams(j.s,vst)),...(await srcParams(j.s,vst)),...(j.extra||{})},token,ctl.signal);
+   const blobs=await withRetry(async()=>{
+    const vp=await vibeParams(j.s,token,ctl.signal,vst,m=>st(m+`（${i+1}/${jobs.length}）`));
+    if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(j.label?`（${j.label}）`:''));
+    return await requestImage(j.s,j.seed,{...vp,...(await crefParams(j.s,vst)),...(await srcParams(j.s,vst)),...(j.extra||{})},token,ctl.signal);
+   },opt.retry,ctl.signal,m=>st(m+`（${i+1}/${jobs.length}）`));
    for(const b of blobs){const rec=await keepRec(b,j.s,j.seed,j.label);showResult(rec,box,append);opt.onRec&&opt.onRec(rec);done++}
    HTAGS=null;
    opt.onDone&&opt.onDone(i);
@@ -1182,9 +1197,11 @@ $('#bRun').onclick=()=>{
  runJobs(v.map(x=>({s:{...s,prompt:x.text},extra,label:x.label,seed:same?base:rnd()})),box,stFn($('#bst')),true);
 };
 let QUEUE=LS.get('queue',[]);
-const saveQ=()=>LS.set('queue',QUEUE);
+const saveQ=()=>LS.set('queue',QUEUE),qLeft=q=>Math.max(0,q.s.count-(q.done||0));
 function drawQ(){
- $('#qlist').innerHTML=QUEUE.map((q,i)=>`<div class="lib"><div class="bar"><b class="mute" style="flex:1;overflow-wrap:anywhere">${i+1}. ${esc(q.s.prompt.slice(0,80))}</b><button data-q="${i}" class="chip bad">外す</button></div><div class="mute">${esc(q.s.model)}・${q.s.w}×${q.s.h}・${q.s.count}枚</div></div>`).join('')||'<p class="mute">キューは空です。</p>';
+ const left=QUEUE.reduce((a,q)=>a+qLeft(q),0),part=left>0&&QUEUE.some(q=>q.done);
+ $('#qRun').textContent=part?`続きから実行（残り${left}枚）`:QUEUE.length&&!left?'もう一度実行':'キューを実行';$('#qRestart').hidden=!part;
+ $('#qlist').innerHTML=QUEUE.map((q,i)=>`<div class="lib"><div class="bar"><b class="mute" style="flex:1;overflow-wrap:anywhere">${i+1}. ${esc(q.s.prompt.slice(0,80))}</b><button data-q="${i}" class="chip bad">外す</button></div><div class="mute">${esc(q.s.model)}・${q.s.w}×${q.s.h}・${q.s.count}枚${q.done?qLeft(q)?`・<b>${q.done}枚まで済み</b>`:'・<b style="color:var(--good)">✓ 完了</b>':''}</div></div>`).join('')||'<p class="mute">キューは空です。</p>';
 }
 $('#qlist').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;QUEUE.splice(+b.dataset.q,1);saveQ();drawQ()};
 $('#qAdd').onclick=()=>{
@@ -1193,13 +1210,17 @@ $('#qAdd').onclick=()=>{
  QUEUE.push({id:nid(),s});saveQ();drawQ();toast('キューに追加しました（'+QUEUE.length+'件）');
 };
 $('#qClear').onclick=()=>{if(!QUEUE.length)return;if(!confirm('キューを空にしますか？'))return;QUEUE=[];saveQ();drawQ()};
-$('#qRun').onclick=()=>{
+async function runQueue(fresh){
  if(busy)return;if(!QUEUE.length)return toast('キューが空です');
- const jobs=[];
- try{for(const q of QUEUE)jobs.push(...seedJobs(q.s,extraOf(q.s),''))}catch(e){return toast('キュー内の追加パラメータが正しくありません')}
- const box=$('#bres');[...box.children].forEach(dropCard);
- runJobs(jobs,box,stFn($('#bst')),true);
-};
+ if(!QUEUE.some(qLeft))fresh=true;
+ const jobs=[],from=[];
+ try{for(const q of QUEUE)for(const j of seedJobs(q.s,extraOf(q.s),'').slice(fresh?0:q.done||0)){jobs.push(j);from.push(q)}}catch(e){return toast('キュー内の追加パラメータが正しくありません')}
+ const box=$('#bres'),first=fresh||!QUEUE.some(q=>q.done);let began=false;
+ const begin=()=>{if(began)return;began=true;if(first){for(const q of QUEUE)q.done=0;saveQ();drawQ();[...box.children].forEach(dropCard)}};
+ await runJobs(jobs,box,stFn($('#bst')),true,{retry:RETRY,wake:true,onStart:begin,onDone:i=>{from[i].done=(from[i].done||0)+1;saveQ();drawQ()}});
+ drawQ();
+}
+$('#qRun').onclick=()=>runQueue(false);$('#qRestart').onclick=()=>runQueue(true);
 
 /* ---------- save / share / view ---------- */
 async function saveBlob(blob,name){
