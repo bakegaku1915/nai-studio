@@ -1,5 +1,6 @@
 // NAI Studio 用の中継サーバー（Cloudflare Workers）
 // トークンは保存せず、そのままNovelAIへ転送します。
+// 複数端末の共有を使うときだけ、暗号化された設定を KV（変数名 SYNC）に預かります。中身は読めません。
 // このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。
 const ORIGIN = 'https://bakegaku1915.github.io';
 
@@ -13,10 +14,10 @@ function target(path) {
 }
 
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
     const cors = {
       'Access-Control-Allow-Origin': ORIGIN,
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Max-Age': '86400',
       'Vary': 'Origin',
@@ -25,7 +26,22 @@ export default {
     if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
 
-    const url = target(new URL(req.url).pathname);
+    const path = new URL(req.url).pathname;
+    const sync = path.match(/^\/sync\/([0-9a-f]{64})$/);
+    if (sync) {
+      const h = { ...cors, 'Cache-Control': 'no-store' };
+      if (!env || !env.SYNC) return new Response('KV not bound', { status: 501, headers: h });
+      if (req.method === 'GET') return new Response((await env.SYNC.get(sync[1])) || '', { headers: h });
+      if (req.method === 'PUT') {
+        const body = await req.text();
+        if (body.length > 5000000) return new Response('Too large', { status: 413, headers: h });
+        await env.SYNC.put(sync[1], body);
+        return new Response('ok', { headers: h });
+      }
+      return new Response('Method not allowed', { status: 405, headers: h });
+    }
+
+    const url = target(path);
     if (!url) return new Response('Not found', { status: 404, headers: cors });
 
     const headers = new Headers();

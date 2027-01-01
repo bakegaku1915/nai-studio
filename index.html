@@ -283,6 +283,10 @@ button.done{color:var(--good);border-color:var(--good)}
  <div><b>ファイル名のキャラ名</b><p class="mute" style="margin:4px 0">保存するときの名前は「キャラ名_シード値」です。目印のタグがプロンプトにあるとキャラ名が入り、なければ最初のタグが入ります。</p><div id="nlist" class="col"></div><div class="row" style="margin-top:8px"><button id="nAdd">キャラを登録</button></div><p id="nex" class="mute" style="overflow-wrap:anywhere"></p></div>
  <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
  <div class="row"><button id="pExp">プリセット・帳・マクロを書き出す</button><button id="pImp">読み込む</button></div>
+ <h2>複数の端末で共有</h2>
+ <p class="mute" style="margin:0">マクロ・プリセット・帳・キャラ名の登録などを、iPhoneやAndroid、パソコンの間で自動でそろえます。画像と履歴は共有しません。</p>
+ <div class="row"><button id="syBtn">共有の設定</button><button id="syNow" hidden>今すぐそろえる</button></div>
+ <p id="syS" class="mute" style="margin:0" role="status"></p>
  <input type="file" id="pFile" accept="application/json,.json" hidden>
  <div class="row"><button id="hTxt">履歴のプロンプトをテキストで保存</button><button id="hClear" class="bad">履歴をすべて削除</button></div>
  <p id="usage" class="mute"></p>
@@ -962,7 +966,7 @@ async function crefParams(s,st){
  st.memo.set(mk,p);return p;
 }
 
-const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/image/user/...・/api/user/...：Anlas・Opus残量の確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/((?:ai|user)\\/[a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const url = target(new URL(req.url).pathname);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
+const WORKER_CODE="// NAI Studio 用の中継サーバー（Cloudflare Workers）\n// トークンは保存せず、そのままNovelAIへ転送します。\n// 複数端末の共有を使うときだけ、暗号化された設定を KV（変数名 SYNC）に預かります。中身は読めません。\n// このURLからの利用だけを許可します。別のURLで公開するときは ORIGIN を書き換えてください。\nconst ORIGIN = 'https://bakegaku1915.github.io';\n\n// 通すパス：画像生成まわり（/image/ai/...：生成、ポーション変換など）と、アカウント情報（/image/user/...・/api/user/...：Anlas・Opus残量の確認）\nfunction target(path) {\n  let m = path.match(/^\\/image\\/((?:ai|user)\\/[a-z0-9-]+)$/);\n  if (m) return 'https://image.novelai.net/' + m[1];\n  m = path.match(/^\\/api\\/user\\/([a-z0-9-]+)$/);\n  if (m) return 'https://api.novelai.net/user/' + m[1];\n  return null;\n}\n\nexport default {\n  async fetch(req, env) {\n    const cors = {\n      'Access-Control-Allow-Origin': ORIGIN,\n      'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',\n      'Access-Control-Allow-Headers': 'Authorization, Content-Type',\n      'Access-Control-Max-Age': '86400',\n      'Vary': 'Origin',\n    };\n    const origin = req.headers.get('Origin');\n    if (origin && origin !== ORIGIN) return new Response('Origin not allowed', { status: 403 });\n    if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });\n\n    const path = new URL(req.url).pathname;\n    const sync = path.match(/^\\/sync\\/([0-9a-f]{64})$/);\n    if (sync) {\n      const h = { ...cors, 'Cache-Control': 'no-store' };\n      if (!env || !env.SYNC) return new Response('KV not bound', { status: 501, headers: h });\n      if (req.method === 'GET') return new Response((await env.SYNC.get(sync[1])) || '', { headers: h });\n      if (req.method === 'PUT') {\n        const body = await req.text();\n        if (body.length > 5000000) return new Response('Too large', { status: 413, headers: h });\n        await env.SYNC.put(sync[1], body);\n        return new Response('ok', { headers: h });\n      }\n      return new Response('Method not allowed', { status: 405, headers: h });\n    }\n\n    const url = target(path);\n    if (!url) return new Response('Not found', { status: 404, headers: cors });\n\n    const headers = new Headers();\n    const auth = req.headers.get('Authorization');\n    if (auth) headers.set('Authorization', auth);\n    const type = req.headers.get('Content-Type');\n    if (type) headers.set('Content-Type', type);\n\n    const up = await fetch(url, {\n      method: req.method,\n      headers,\n      body: req.method === 'POST' ? req.body : undefined,\n    });\n    const out = new Headers(up.headers);\n    for (const [k, v] of Object.entries(cors)) out.set(k, v);\n    return new Response(up.body, { status: up.status, headers: out });\n  },\n};\n";
 function workerSheet(auto,why){
  const px=(LS.get('proxy','')||'').trim();
  const el=sheet(`<h2 style="margin-top:0">中継サーバー</h2>
@@ -2408,6 +2412,103 @@ document.addEventListener('click',e=>{
  const rest=a.value.slice(q.to),t=b.dataset.sug+(/^\s*[,、\n}\]|:>]/.test(rest)?'':', ');
  a.value=a.value.slice(0,q.from)+t+rest;const p=q.from+t.length;a.focus();a.setSelectionRange(p,p);sugSeq++;sugHide(a);a.dispatchEvent(new Event('input',{bubbles:true}));
 },true);
+
+/* ---------- 複数端末の共有 ----------
+   中身は端末の中で暗号化して、自分の中継サーバー（KV）に預ける。項目ごとに変えた時刻を持ち、新しいほうを残す。
+   トークン・画像・履歴・作りかけの画面・マクロの進み具合は共有しない */
+const SYK=new Set(['macros','presets','lib','names','mguard','defneg']);
+let SY=LS.get('sync',null),syBusy=false,syT=0,syErr='';
+const sySave=()=>rawSet('sync',SY),rawSet=LS.set;
+LS.set=(k,v)=>{rawSet(k,v);if(SYK.has(k))sySoon()};
+function sySoon(ms=4000){if(!SY)return;clearTimeout(syT);syT=setTimeout(()=>syncNow().catch(()=>{}),ms)}
+const syHash=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return((b>>>0).toString(36)+(a>>>0).toString(36)+s.length.toString(36))};
+const macVal=m=>{const{pos,seed,...x}=cleanM(m);return x};
+function syLocal(){
+ const o={};for(const m of MACROS)o['m:'+m.id]=macVal(m);for(const[k,v]of Object.entries(getPresets()))o['p:'+k]=v;for(const x of LIB)o['l:'+x.id]=x;for(const x of NAMES)o['n:'+x.id]=x;
+ for(const k of['mguard','defneg']){const v=LS.get(k,null);if(v!=null)o['o:'+k]=v}
+ return o;
+}
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),sha=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+const b64u=b=>{let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));return btoa(s)};
+const syKey=async()=>crypto.subtle.importKey('raw',await sha('nai-studio-key:'+SY.k),'AES-GCM',false,['encrypt','decrypt']);
+const syUrl=async()=>SY.p+'/sync/'+hex(await sha('nai-studio-id:'+SY.k));
+async function syFetch(u,o){
+ let r;try{r=await fetch(u,o)}catch(e){throw new Error('中継サーバーにつながりませんでした')}
+ if(r.status===404)throw new Error('中継サーバーが古いため使えません。コードを新しくしてください');
+ if(r.status===501)throw new Error('保管場所（KV）がまだつながっていません');
+ if(!r.ok)throw new Error('中継サーバーのエラー（HTTP '+r.status+'）');return r;
+}
+/* 作成中・入力中・画面を開いている間は、手元の内容を差し替えない */
+const syHold=()=>busy||!$('#sheet').hidden||!!MED||/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||'')&&document.activeElement.type!=='checkbox';
+async function syncNow(force){
+ if(!SY||syBusy)return false;if(force&&busy)throw new Error('生成が終わってから試してください');if(!force&&syHold()){sySoon(8000);return false}
+ syBusy=true;syDraw();
+ try{
+  const first=!SY.joined,M=SY.meta||(SY.meta={}),now=Date.now(),loc=syLocal();
+  for(const k in loc){const h=syHash(JSON.stringify(loc[k])),m=M[k];if(!m)M[k]={h,t:first?0:now};else if(m.d||m.h!==h)M[k]={h,t:now}}
+  for(const k in M)if(!(k in loc)&&!M[k].d&&!k.startsWith('o:'))M[k]={d:1,t:now};
+  const url=await syUrl(),key=await syKey(),raw=await(await syFetch(url,{cache:'no-store'})).text();let R={};
+  if(raw)try{const b=unb64(raw);R=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},key,b.subarray(12)))).items||{}}catch(e){throw new Error('預けてある設定を読めませんでした。共有コードを確かめてください')}
+  if(SY===null)return false;
+  // 通信の間に編集が始まっていたら、次の機会にする
+  if(!force&&syHold()){sySave();sySoon(8000);return false}
+  if(first){const same=new Set(Object.entries(R).filter(([k,x])=>k.startsWith('l:')&&x.v).map(([,x])=>x.v.kind+'|'+x.v.text));for(const x of LIB)if(!R['l:'+x.id]&&same.has(x.kind+'|'+x.text)){delete loc['l:'+x.id];delete M['l:'+x.id]}}
+  const got=[];let push=false;
+  for(const k in R){const x=R[k],m=M[k];if(!m||x.t>m.t||x.t===m.t&&!x.d&&!m.d&&syHash(JSON.stringify(x.v))!==m.h){if(x.d)delete loc[k];else loc[k]=x.v;M[k]=x.d?{d:1,t:x.t}:{h:'',t:x.t};got.push(k)}else if(m.t>x.t)push=true}
+  for(const k in M){if(!(k in R))push=true;if(M[k].d&&now-M[k].t>180*864e5){delete M[k];delete R[k]}}
+  if(got.length||first)syApply(loc);
+  const L=syLocal();for(const k in L)if(M[k]&&!M[k].d)M[k].h=syHash(JSON.stringify(L[k]));
+  if(push){
+   const items={};for(const k in M)if(M[k].d)items[k]={d:1,t:M[k].t};else if(k in L)items[k]={t:M[k].t,v:L[k]};
+   const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify({v:1,items})))),b=new Uint8Array(12+c.length);b.set(iv);b.set(c,12);
+   await syFetch(url,{method:'PUT',headers:{'Content-Type':'text/plain'},body:b64u(b)});
+  }
+  SY.joined=true;SY.at=Date.now();syErr='';sySave();return got.length;
+ }catch(e){syErr=e.message||'そろえられませんでした';if(SY)sySave();throw e}
+ finally{syBusy=false;syDraw()}
+}
+function syApply(o){
+ const of=p=>Object.entries(o).filter(([k])=>k.startsWith(p)).map(([k,v])=>[k.slice(2),v]),keep=(a,list)=>{const m=new Map(list.map(x=>[x.id,x]));return[...a.filter(x=>m.has(x.id)).map(x=>m.get(x.id)),...list.filter(x=>!a.some(y=>y.id===x.id))]};
+ const old=new Map(MACROS.map(m=>[m.id,m]));
+ MACROS=keep(MACROS,of('m:').filter(([,v])=>v&&Array.isArray(v.lists)).map(([id,v])=>{const n=cleanM({...v,id}),q=old.get(id);if(q&&mSig(q)===mSig(n)){n.pos=q.pos;n.seed=q.seed}return n}));
+ LIB=keep(LIB,of('l:').map(([id,v])=>({...v,id})));NAMES=keep(NAMES,of('n:').map(([id,v])=>({...v,id})));
+ rawSet('macros',MACROS);rawSet('lib',LIB);rawSet('names',NAMES);
+ const P=Object.fromEntries(of('p:')),cur=getPresets();rawSet('presets',Object.fromEntries([...Object.keys(cur).filter(k=>k in P),...Object.keys(P).filter(k=>!(k in cur))].map(k=>[k,P[k]])));
+ for(const[k,v]of of('o:'))rawSet(k,v);
+ drawPresets();drawM();drawN();if(!$('#p-lab').hidden)renderLab();const d=LS.get('defneg',null);if(d!=null)$('#defneg').value=d;
+}
+function syDraw(){
+ $('#syNow').hidden=!SY;$('#syBtn').textContent=SY?'共有コード・解除':'共有の設定';
+ const x=$('#syS');x.style.color=SY&&syErr?'var(--bad)':'';x.textContent=!SY?'まだ共有していません。':syBusy?'そろえています…':syErr||(SY.at?'最後にそろえた時刻：'+new Date(SY.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'');
+}
+const syCode=()=>'NS1-'+btoa(JSON.stringify({p:SY.p,k:SY.k})).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+function syParse(c){try{const o=JSON.parse(atob(c.replace(/\s/g,'').replace(/^NS1-/,'').replace(/-/g,'+').replace(/_/g,'/')));return/^https:\/\/[^\s/]+$/.test(o.p)&&/^[0-9a-f]{40}$/.test(o.k)?o:null}catch(e){return null}}
+async function syStart(p,k,el){
+ const res=el.querySelector('#syR'),say=(m,e)=>{res.textContent=m;res.className='st '+(e?'err':'mute')};if(syBusy)return;
+ SY={p,k,meta:{},joined:false,at:0};say('つないでいます…');
+ try{await syncNow(true);if(!LS.get('proxy','')){rawSet('proxy',p);$('#proxy').value=p}syncSheet();toast('共有を始めました')}catch(e){SY=null;rawSet('sync',null);syErr='';syDraw();say(e.message,true)}
+}
+function syncSheet(){
+ if(SY){
+  const el=sheet(`<h2 style="margin-top:0">複数の端末で共有</h2><p>この端末は共有中です。</p><h2>ほかの端末をつなぐ</h2><ol style="padding-left:1.3em;margin:0 0 10px"><li>下の共有コードをコピーして、もう1台に送ります。</li><li>もう1台でNAI Studioを開き、「設定」→「共有の設定」を押します。</li><li>「共有コードを持っている」に貼り付けて「つなぐ」を押します。</li></ol>
+  <label>共有コード<textarea id="syC" rows="4" readonly>${esc(syCode())}</textarea></label><p style="color:var(--bad)">このコードを知っている人は、共有した内容を見たり変えたりできます。人に見せないでください。</p>
+  <div class="row"><button id="syOff" class="bad">この端末の共有をやめる</button></div><p class="mute">やめても、この端末の設定は消えません。</p>`);
+  el.querySelector('#syOff').onclick=()=>{if(!confirm('この端末の共有をやめますか？'))return;SY=null;syErr='';rawSet('sync',null);clearTimeout(syT);closeSheet();syDraw()};return;
+ }
+ const px=(LS.get('proxy','')||'').trim().replace(/\/+$/,'');
+ const el=sheet(`<h2 style="margin-top:0">複数の端末で共有</h2><div class="lib"><b>共有コードを持っている（2台目から）</b><textarea id="syI" rows="3" placeholder="NS1-…"></textarea><div class="row"><button id="syJ" class="pri">つなぐ</button></div></div>
+ <div class="lib" style="margin-top:12px"><b>この端末から始める（1台目）</b><p class="mute" style="margin:0">自分の中継サーバーに保管場所を作ります。最初の1回だけの作業です。</p><ol style="padding-left:1.3em;margin:0">
+ <li>「コードをコピー」を押します。</li><li>ブラウザで <b>dash.cloudflare.com</b> を開いてログインします。</li><li>「Workers KV」のページで保管場所を作ります。名前は <b>nai-sync</b> にします。</li><li>「Workers &amp; Pages」→ 中継サーバー（nai-proxy）→「Bindings」（バインディング）→「Add binding」→「KV namespace」を選びます。</li><li>Variable name（変数名）に <b>SYNC</b>（大文字）と入れ、nai-sync を選んで追加します。</li><li>同じ中継サーバーの「Edit code」で、中身をすべて消してコピーしたコードを貼り付け、「Deploy」を押します。</li><li>ここに戻って「共有を始める」を押します。</li></ol>
+ <div class="row"><button id="syW">コードをコピー</button><button id="syG" class="pri">共有を始める</button></div>${px?'':'<p style="color:var(--bad);margin:0">先に「設定」で中継サーバーのURLを入れてください。</p>'}</div><p id="syR" class="st mute" role="status"></p>`);
+ el.querySelector('#syW').onclick=()=>copy(WORKER_CODE);
+ el.querySelector('#syG').onclick=()=>{if(!px)return toast('先に中継サーバーのURLを入れてください');syStart(px,hex(crypto.getRandomValues(new Uint8Array(20))),el)};
+ el.querySelector('#syJ').onclick=()=>{const o=syParse(el.querySelector('#syI').value);if(!o)return toast('共有コードが正しくありません');syStart(o.p,o.k,el)};
+}
+$('#syBtn').onclick=syncSheet;
+$('#syNow').onclick=()=>syncNow(true).then(n=>toast(n?`${n}件を取り込みました`:'そろいました')).catch(e=>toast(e.message));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sySoon(500)});
+window.addEventListener('online',()=>sySoon(1000));
+syDraw();sySoon(1500);
 
 /* ---------- start ---------- */
 (()=>{
