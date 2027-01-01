@@ -203,7 +203,7 @@ button.done{color:var(--good);border-color:var(--good)}
    <p class="mute">参考画像の雰囲気・画風・色づかいを、生成する画像に混ぜます。画像ごとに「情報抽出度」と「参照強度」を変えられます。チェックを外した画像は使いません。</p>
    <p id="vng" role="status" style="color:var(--bad);margin:0" hidden>V5では、ポーションは未実装です（NovelAIにもまだありません）。チェックを入れていても、V5の生成では使いません。V4.5などに戻すと使えます。</p>
    <div id="vlist" class="col"></div>
-   <div class="row"><button id="vAdd" class="pri">画像を追加</button><button id="vImp">.naiv4vibe を読み込む</button></div>
+   <div class="row"><button id="vAdd" class="pri">画像を追加</button><button id="vImp">.naiv4vibe を読み込む</button><button id="vPull">生成した画像から取り出す</button></div>
    <input type="file" id="vFile" accept="image/*" multiple hidden>
    <input type="file" id="vvFile" accept=".naiv4vibe,.naiv4vibebundle,.json,application/json,application/octet-stream" multiple hidden>
    <label class="inline"><input type="checkbox" id="vnorm" checked>参照強度の合計を自動で調整する（V4以降）</label>
@@ -759,13 +759,13 @@ $('#impFile').onchange=async e=>{
   if(+m.cfg>0)s.scale=+m.cfg;if(m.rescale!==undefined)s.rescale=m.rescale;
   if([...$('#sampler').options].some(o=>o.value===m.sampler))s.sampler=m.sampler;
   if(bmp){s.w=bmp.width;s.h=bmp.height;bmp.close&&bmp.close()}
-  apply(s);persistForm();toast('設定を読み込みました（シードも同じです）');
+  apply(s);persistForm();toast('設定を読み込みました（シードも同じです）');await pullFile(f,true);
  }catch(x){toast('読み込めませんでした')}
 };
 
 /* ---------- ポーション（Vibe Transfer） ---------- */
 // 1枚ずつIndexedDB('vibe')に保存：{id,name,src(元画像PNG|null),thumb,enc:{'v4-5full|1.00':base64},ie,str,on,at}
-let VIBES=[],vUrls=[];
+let VIBES=[],VOLD=[],vUrls=[];   // VOLD：一覧からは消したが、履歴の画像で使っているため控えてあるもの（kind:'old'）
 const isV4=m=>/diffusion-[4-9]/.test(m||'');
 const vkey=m=>'v'+String(m).replace(/^nai-diffusion-/,'').replace(/-(full|curated)$/,'$1');
 const ie2=x=>(Math.round((+x||0)*100)/100).toFixed(2);
@@ -827,7 +827,7 @@ async function loadVibes(){
  for(let i=0;;i++)try{all=[];old=[];for(const id of await tx('readonly',s=>s.getAllKeys(),'vibe')){const r=await vRaw(id);if(!r)continue;if(Object.values(r).some(x=>x instanceof Blob))old.push(r);all.push(vUnpack(r))}break}catch(e){if(i>1){all=[];old=[];toast('保存したポーションを読み込めませんでした。アプリを閉じて開き直してください');break}await sleep(400)}
  all.sort((a,b)=>a.at-b.at);
  (async()=>{for(const v of old)try{await vHeal(v)}catch(e){}})();
- VIBES=all.filter(v=>v.kind!=='cref'&&v.kind!=='i2i');CREFS=all.filter(v=>v.kind==='cref');SRC=all.find(v=>v.kind==='i2i')||null;drawVibes();drawCrefs();drawSrc();drawCost()}
+ VIBES=all.filter(v=>!v.kind);VOLD=all.filter(v=>v.kind==='old');if(VOLD.length)vPurge().catch(()=>{});CREFS=all.filter(v=>v.kind==='cref');SRC=all.find(v=>v.kind==='i2i')||null;drawVibes();drawCrefs();drawSrc();drawCost()}
 function vStatus(v){
  const m=$('#model').value.trim();
  if(noVibe(m))return 'V5では未実装（使いません）';
@@ -863,7 +863,9 @@ $('#vlist').addEventListener('input',e=>{const k=e.target.dataset.k,v=vOf(e.targ
 $('#vlist').addEventListener('change',e=>{const v=vOf(e.target);if(!v||e.target.dataset.k!=='on')return;v.on=e.target.checked;vSaveLater(v);persistForm();
  const on=VIBES.filter(x=>x.on).length;$('#vsum').textContent=noVibe($('#model').value)?'V5では未実装':`${on}枚使用中`+(on>4&&isV4($('#model').value)?'（5枚以上：追加Anlas）':'')});
 $('#vlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-k]'),v=b&&vOf(b);if(!v)return;const k=b.dataset.k;
- if(k==='del'){if(!confirm(`「${v.name}」を削除しますか？（変換済みのデータも消えます）`))return;await vDel(v.id,v).catch(()=>{});VIBES=VIBES.filter(x=>x!==v);drawVibes();persistForm()}
+ if(k==='del'){if(!confirm(`「${v.name}」を削除しますか？\n（このポーションを使った画像が履歴にある間は、その画像から取り出せます）`))return;
+  let keep=true;try{keep=vUsed(await dbAll()).has(v.id)}catch(x){}
+  if(keep){v.kind='old';v.on=false;VOLD.push(v);await vPut(v).catch(()=>{})}else await vDel(v.id,v).catch(()=>{});VIBES=VIBES.filter(x=>x!==v);drawVibes();persistForm()}
  else if(k==='ren')form('名前を変える',field('名前','n',v.name,'text','required maxlength="60"'),d=>{v.name=d.n.trim()||v.name;vPut(v).catch(()=>{});drawVibes();persistForm()},'変更');
  else if(k==='re')rePick(v);
  else if(k==='exp')exportVibe(v);
@@ -969,6 +971,52 @@ async function vibeParams(s,token,signal,st,say){
  st.memo.set(memoKey,p);
  return p;
 }
+/* ---------- 生成した画像からポーションを取り出す ----------
+   NovelAIのPNGには変換済みデータだけが入り、元の画像は入らない。この端末に同じポーションがあれば、そちらの画像を出す */
+const vUsed=all=>new Set(all.flatMap(r=>(r.settings.vibes||[]).map(x=>x.id)));
+async function vPurge(){const u=vUsed(await dbAll());for(const v of VOLD.filter(v=>!u.has(v.id))){VOLD=VOLD.filter(x=>x!==v);await vDel(v.id,v).catch(()=>{})}}
+async function pngVibes(blob){
+ let t=await pngText(blob);
+ if(!t.Comment)try{const b=await createImageBitmap(blob,{premultiplyAlpha:'none',colorSpaceConversion:'none'});t={...t,...await stealth(b)};b.close&&b.close()}catch(e){}
+ let c=null;try{c=JSON.parse(t.Comment)}catch(e){}
+ const a=k=>c&&Array.isArray(c[k])?c[k]:[],en=a('reference_image_multiple'),ie=a('reference_information_extracted_multiple'),st=a('reference_strength_multiple'),src=String(t.Source||'');
+ const list=en.map((e,i)=>({enc:typeof e==='string'?e.replace(/^data:[^,]*,/,''):'',ie:+(ie[i]??1)||1,str:+(st[i]??.6),name:`取り出したポーション${i+1}`}));
+ return{list,n:Math.max(en.length,st.length),model:/V4\.5/.test(src)?(/C02D4F98/.test(src)?'nai-diffusion-4-5-curated':'nai-diffusion-4-5-full'):/V4/.test(src)?'nai-diffusion-4-full':''};
+}
+const isPic=b=>/^(iVBOR|\/9j\/|UklGR)/.test(b);   // 変換済みデータではなく、元の画像そのもの（V3など）
+const byEnc=e=>e&&[...VIBES,...VOLD].find(v=>Object.values(v.enc||{}).includes(e));
+async function pullRec(rec){
+ const used=rec.settings.vibes||[];let m={list:[]};
+ if(used.some(x=>![...VIBES,...VOLD].some(v=>v.id===x.id)))try{m=await pngVibes(rec.blob)}catch(e){}
+ pullSheet(used.map((x,i)=>({...(m.list[i]||{}),name:x.name||'ポーション',ie:+x.ie,str:+x.str,v:[...VIBES,...VOLD].find(v=>v.id===x.id)||byEnc(m.list[i]&&m.list[i].enc)})),rec.settings.model,false);
+}
+async function pullFile(f,quiet){
+ let m;try{const h=new Uint8Array(await f.slice(0,4).arrayBuffer());if(h[0]!==137||h[1]!==80)return quiet?0:toast('PNG画像だけ対応しています');m=await pngVibes(f)}catch(e){return quiet?0:toast('読み込めませんでした')}
+ if(!m.list.some(x=>x.enc))return quiet?0:toast(m.n?'ポーションの設定だけが残っていて、データは入っていませんでした':'この画像には、ポーションのデータが入っていませんでした');
+ pullSheet(m.list.map(x=>({...x,v:byEnc(x.enc)})),m.model,true);return 1;
+}
+function pullSheet(list,model,ask){
+ const urls=[],M=[['nai-diffusion-4-5-full','V4.5 Full'],['nai-diffusion-4-5-curated','V4.5 Curated'],['nai-diffusion-4-full','V4 Full']];
+ const need=ask&&list.some(x=>!x.v&&x.enc&&!isPic(x.enc)),el=sheet(`<h2 style="margin-top:0">ポーションを取り出す</h2>${need?`<label>この画像を作ったモデル<select id="plM">${M.map(([a,b])=>`<option value="${a}"${a===model?' selected':''}>${b}</option>`).join('')}</select></label><p class="mute">変換済みのデータは、作ったときと同じモデルでだけ使えます。</p>`:''}<div class="col">${list.map((x,i)=>{
+  const pic=x.v&&(x.v.src||x.v.thumb),u=x.v&&x.v.thumb?URL.createObjectURL(x.v.thumb):x.enc&&isPic(x.enc)?'data:image/png;base64,'+x.enc:'';if(u.startsWith('blob:'))urls.push(u);const ok=x.v||x.enc;
+  return `<div class="lib" data-p="${i}"><div class="vb">${u?`<img src="${u}" alt="">`:'<span class="noimg">画像なし</span>'}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(x.v?x.v.name:x.name)}<br><span class="mute">情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}</span></span></div>${ok?pic||u?'':'<p class="mute" style="margin:0">変換済みのデータだけが残っています。同じ効き目で使えますが、元の画像は見られません。</p>':'<p class="mute" style="margin:0">削除済みで、画像の中にもデータがないため、取り出せません。</p>'}<div class="row">${ok?`<button class="chip" data-p-use>${VIBES.includes(x.v)?'この強さで使う':'ポーションに追加'}</button>`:''}${x.v&&x.v.src||x.enc&&isPic(x.enc)?'<button class="chip" data-p-save>画像を保存</button>':''}</div></div>`}).join('')}</div>`);
+ setTimeout(()=>urls.forEach(URL.revokeObjectURL),60000);
+ const picOf=x=>new Blob([unb64(x.enc)],{type:x.enc.startsWith('/9j')?'image/jpeg':x.enc.startsWith('UklG')?'image/webp':'image/png'});
+ el.querySelector('.col').onclick=async e=>{
+  const b=e.target.closest('button'),d=b&&b.closest('[data-p]');if(!d)return;const x=list[+d.dataset.p];
+  if(b.hasAttribute('data-p-save')){try{const o=x.v&&x.v.src?await live(x.v,'src'):picOf(x),n=(x.v?x.v.name:x.name).replace(/[^\p{L}\p{N} ._-]/gu,'_');await saveBlob(o,n+(o.type==='image/jpeg'?'.jpg':o.type==='image/webp'?'.webp':'.png'))}catch(z){toast(z.message||'保存できませんでした')}return}
+  b.disabled=true;
+  try{
+   if(!VIBES.includes(x.v)&&VIBES.length>=30)throw new Error('ポーションは30枚まで保存できます');
+   let v=x.v;
+   if(!v){const base={id:nid(),name:x.name,src:null,thumb:null,enc:{},at:Date.now()};if(isPic(x.enc))Object.assign(base,await prepImage(picOf(x)));else base.enc[vkey(need?el.querySelector('#plM').value:model)+'|'+ie2(x.ie)]=x.enc;v=base}
+   else if(v.kind){VOLD=VOLD.filter(y=>y!==v);delete v.kind}
+   Object.assign(v,{on:true,ie:x.ie,str:x.str});if(!VIBES.includes(v))VIBES.push(v);x.v=v;
+   await vPut(v);drawVibes();drawCost();persistForm();$('#vbox').open=true;b.textContent='✓ 使用中にしました';toast('「生成」タブのポーションに入れました');
+  }catch(z){b.disabled=false;toast(z.message||'追加できませんでした')}
+ };
+}
+$('#vPull').onclick=()=>{const f=document.createElement('input');f.type='file';f.accept='image/png';f.hidden=true;document.body.append(f);f.addEventListener('cancel',()=>f.remove());f.onchange=()=>{const x=f.files[0];f.remove();if(x)pullFile(x)};f.click()};
 /* ---------- キャラクター参照（Precise Reference） ---------- */
 // ポーションと同じ保存先に kind:'cref' で保存：{id,kind,name,img(枠に収めたPNG),thumb,type,str,fid,on,at}
 let CREFS=[],cUrls=[];
@@ -1648,14 +1696,14 @@ function openView(rec,after,list){
  v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}${rec.label?'・'+esc(rec.label):''}</span></div><img src="${viewUrl}" alt="生成画像" draggable="false">
  ${L.length>1?`<div class="vnav"><button data-a="prev" aria-label="前の画像"${li<1?' disabled':''}>←</button><span class="mute">${li+1} / ${L.length}</span><button data-a="next" aria-label="次の画像"${li>=L.length-1?' disabled':''}>→</button></div>`:''}
  <div id="vgrp" hidden></div>
- <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood||s.tool||s.enh?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="tool">加工ツール</button><button data-a="enh">Enhance</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
+ <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood||s.tool||s.enh?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="tool">加工ツール</button><button data-a="enh">Enhance</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${(s.vibes||[]).length?'<button data-a="vib">ポーションを取り出す</button>':''}${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブプロンプト</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラクタープロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">キャラクター${i+1}</p><pre>${esc(c.prompt)}${c.uc?'\n\nネガティブプロンプト：'+esc(c.uc):''}</pre>`).join('')}`:''}
  <p class="mute">${rec.ms?`生成時間 ${secT(rec.ms)}<br>`:''}${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.tool?`加工ツール（${esc(toolJp(s.tool))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
   else if(a==='prev')viewMove(-1);else if(a==='next')viewMove(1);
-  else if(a==='mood')moodSheet(rec);else if(a==='mass')massSheet(rec);else if(a==='tool')toolSheet(rec);else if(a==='enh')enhSheet(rec);else if(a==='stop')stop();
+  else if(a==='mood')moodSheet(rec);else if(a==='vib')pullRec(rec);else if(a==='mass')massSheet(rec);else if(a==='tool')toolSheet(rec);else if(a==='enh')enhSheet(rec);else if(a==='stop')stop();
   else if(a==='show'){const {list,after}=VIEW;openShow(list(),rec,r=>openView(r,after,list))}
   else if(a==='i2i'){if(await useSrc(rec.blob)){v.hidden=true;go('gen');$('#ibox').scrollIntoView({block:'center'})}}
   else if(a==='paint')openPaint(rec.blob,{...DEF,qp:'none',ucp:'none',...s});
