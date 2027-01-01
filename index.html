@@ -1462,7 +1462,10 @@ async function keepRec(blob,s,seed,label,ms){
   settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,qp:s.qp||'none',ucp:s.ucp||'none',vplus:!!s.vplus&&/diffusion-[34]/.test(s.model),tbg:!!s.tbg&&/diffusion-5/.test(s.model),...(eco?{eco:true}:{}),seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.tool?{tool:s.tool}:{}),...(s.enh?{enh:s.enh}:{}),...(s.grp?{grp:s.grp}:{})}};
  if(ms>0&&genT&&genLogged!==genT){genLogged=genT;logPut(logOf(rec,genT.at,genT.hid)).catch(()=>{})}
  try{rec.thumb=await makeThumb(blob)}catch(e){}
- try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
+ try{await dbPut(rec);prune();
+  // 続けて何百枚も作ると手元の画像でメモリがいっぱいになるので、保存したほうの画像に持ち替える（読めるときだけ）
+  try{const d=await tx('readonly',s=>s.get(rec.id));await d.blob.slice(0,16).arrayBuffer();rec.blob=d.blob;if(d.thumb)rec.thumb=d.thumb}catch(x){}
+ }catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
 }
 async function prune(){
@@ -1959,7 +1962,7 @@ function subGacha(b){
 
 /* ---------- macros ---------- */
 // lists: 1行1候補。プロンプト内の【リスト名】に入る（無ければ末尾に足す）。pos は次に作る番号
-const MMAX=50,num=(v,a,b,d)=>{v=Math.round(+v);return Number.isFinite(v)&&v?Math.max(a,Math.min(b,v)):d};
+const MMAX=200,num=(v,a,b,d)=>{v=Math.round(+v);return Number.isFinite(v)&&v?Math.max(a,Math.min(b,v)):d};
 const cleanM=m=>({id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),lists:m.lists.map(l=>({name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,MMAX,10),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
 let MACROS=LS.get('macros',[]).map(cleanM),MED=null;
 const saveM=()=>LS.set('macros',MACROS);
@@ -2061,6 +2064,14 @@ function guardSave(){
 for(const n of['input','change'])document.addEventListener(n,e=>{if(e.target.dataset&&e.target.dataset.g&&e.target.closest('#gdb'))guardSave()});
 // 始めるときにも、画面に出ている条件をそのまま残す
 document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#sheet [data-go],#cgo,#cres'))guardSave()},true);
+/* 履歴の最大枚数を超えると古い画像が消えるので、始める前に知らせる */
+async function hisWarn(el,n){
+ const p=el.querySelector('.hisw');if(!p)return;const q=p._q=(p._q||0)+1;let t='';
+ try{const max=LS.get('max',300),all=await dbAll(),free=all.filter(r=>!r.fav).length,out=Math.min(free+n,all.length+n-max);
+  if(out>0)t=`履歴に残せるのは${max.toLocaleString('ja-JP')}枚までです。終わるまでに、古い画像から約${out.toLocaleString('ja-JP')}枚が履歴から消えます（♥は残ります）。${max<2000?'「設定」タブの「履歴に残す最大枚数」で増やせます。':''}`}catch(e){}
+ if(p._q===q){p.textContent=t;p.hidden=!t}
+}
+const HISW='<p class="hisw" style="color:var(--bad)" hidden></p>';
 function askMacro(m){
  if(busy)return;
  const q=mPrep(m);if(q.err)return toast(q.err);const{s,base,total,mid,warn}=q;
@@ -2070,8 +2081,9 @@ function askMacro(m){
  <p class="mute">${esc(mdlName(s.model))}・${s.w}×${s.h}・${s.steps}ステップ・${m.wait}秒間隔。終わるまでこの画面を開いたままにしてください。</p>
  <p class="mute">${costText(s,n(from))}</p>
  ${warn.map(t=>`<p style="color:var(--bad)">${t}</p>`).join('')}
- ${guardHtml()}
+ ${HISW}${guardHtml()}
  <div class="row"><button class="pri" data-go="${from}">${mid?'続きから始める':'始める'}</button>${mid?'<button data-go="0">最初から</button>':''}</div>`);
+ hisWarn(el,n(from));
  el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{closeSheet();runMacro(m,s,base,+b.dataset.go,total)});
 }
 /* from番目からn枚ぶん。続きのときは前回のシードを引き継ぐ */
@@ -2097,14 +2109,14 @@ function chainSheet(){
  CPICK=CPICK.filter(id=>MACROS.some(m=>m.id===id));
  const left=chainLeft(),ln=left.reduce((a,c)=>a+c.n-c.done,0),by=id=>MACROS.find(m=>m.id===id);
  const el=sheet(`<h2 style="margin-top:0">マクロを続けて実行</h2>${left.length?`<div class="lib"><b>前回の続きがあります（残り${ln}枚）</b><div class="mute">${left.map(c=>esc(by(c.id).name)+' '+(c.n-c.done)+'枚').join(' → ')}</div><div class="row"><button class="pri" id="cres">前回の続きから</button></div></div>`:''}
- <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div>${guardHtml()}<div class="row"><button class="pri" id="cgo">始める</button></div>`);
+ <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div>${HISW}${guardHtml()}<div class="row"><button class="pri" id="cgo">始める</button></div>`);
  let plan=[];
  const draw=()=>{
   el.querySelector('#cl').innerHTML=MACROS.map(m=>{const k=CPICK.indexOf(m.id);return `<button class="chip${k<0?'':' on'}" data-c="${esc(m.id)}" aria-pressed="${k>=0}">${k<0?'':`<b>${k+1}.</b> `}${esc(m.name)}</button>`}).join('');
   plan=CPICK.map(id=>{const m=by(id),q=mPrep(m),from=q.mid?m.pos:0;return{m,q,from,n:q.err?0:Math.min(m.max,q.total-from)}});
   const bad=plan.some(x=>x.q.err),n=plan.reduce((a,x)=>a+x.n,0);
   el.querySelector('#cs').innerHTML=plan.length?`<p><b>合計${n}枚を生成します</b></p>${plan.map((x,i)=>`<p class="mute">${i+1}. ${esc(x.m.name)}：${x.q.err?`<span style="color:var(--bad)">${esc(x.q.err)}</span>`:`${x.n}枚${x.from?`（続きの${x.from+1}枚目から）`:''}・${costText(x.q.s,x.n)}`}</p>`).join('')}${[...new Set(plan.flatMap(x=>x.q.warn||[]))].map(w=>`<p style="color:var(--bad)">${w}</p>`).join('')}<p class="mute">終わるまでこの画面を開いたままにしてください。途中で止まっても、続きから再開できます。</p>`:'';
-  el.querySelector('#cgo').disabled=!plan.length||bad;
+  el.querySelector('#cgo').disabled=!plan.length||bad;hisWarn(el,n);
  };
  draw();
  el.querySelector('#cl').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;const k=CPICK.indexOf(b.dataset.c);if(k<0)CPICK.push(b.dataset.c);else CPICK.splice(k,1);LS.set('mpick',CPICK);draw()};
