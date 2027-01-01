@@ -135,7 +135,7 @@ button.done{color:var(--good);border-color:var(--good)}
   </div>
  </details>
  <div class="row">
-  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-full-medium">V5 Full Medium</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
+  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-full-medium">V5 Full（節約）</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
   <label>サイズ<select id="size"><optgroup label="普通"><option value="832x1216">普通・縦　832×1216</option><option value="1216x832">普通・横　1216×832</option><option value="1024x1024">普通・正方形　1024×1024</option></optgroup><optgroup label="大（Anlasを使います）"><option value="1024x1536">大・縦　1024×1536</option><option value="1536x1024">大・横　1536×1024</option><option value="1472x1472">大・正方形　1472×1472</option></optgroup><optgroup label="壁紙（Anlasを使います）"><option value="1088x1920">壁紙・縦　1088×1920</option><option value="1920x1088">壁紙・横　1920×1088</option></optgroup><optgroup label="小"><option value="512x768">小・縦　512×768</option><option value="768x512">小・横　768×512</option><option value="640x640">小・正方形　640×640</option></optgroup><optgroup label="その他"><option value="704x1472">細長い縦　704×1472</option><option value="custom">自分で指定</option></optgroup></select><span id="sizeW" role="status" hidden>このサイズは、OpusでもAnlasを使います</span></label>
  </div>
  <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
@@ -280,6 +280,7 @@ function syncModel(){const m=$('#model').value.trim(),o=[...$('#mpick').options]
 $('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
 $('#model').addEventListener('input',syncModel);
 // 送信する値は k_… のまま、表示だけNovelAIの画面と同じ名前にする
+const mdlName=v=>[...$('#mpick').options].find(o=>o.value&&o.value===v)?.textContent||v||'';
 const smpName=v=>[...$('#sampler').options].find(o=>o.value===v)?.textContent||v||'';
 const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,rescale:0,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -1234,7 +1235,7 @@ const saveQ=()=>LS.set('queue',QUEUE),qLeft=q=>Math.max(0,q.s.count-(q.done||0))
 function drawQ(){
  const left=QUEUE.reduce((a,q)=>a+qLeft(q),0),part=left>0&&QUEUE.some(q=>q.done);
  $('#qRun').textContent=part?`続きから実行（残り${left}枚）`:QUEUE.length&&!left?'もう一度実行':'キューを実行';$('#qRestart').hidden=!part;
- $('#qlist').innerHTML=QUEUE.map((q,i)=>`<div class="lib"><div class="bar"><b class="mute" style="flex:1;overflow-wrap:anywhere">${i+1}. ${esc(q.s.prompt.slice(0,80))}</b><button data-q="${i}" class="chip bad">外す</button></div><div class="mute">${esc(q.s.model)}・${q.s.w}×${q.s.h}・${q.s.count}枚${q.done?qLeft(q)?`・<b>${q.done}枚まで済み</b>`:'・<b style="color:var(--good)">✓ 完了</b>':''}</div></div>`).join('')||'<p class="mute">キューは空です。</p>';
+ $('#qlist').innerHTML=QUEUE.map((q,i)=>`<div class="lib"><div class="bar"><b class="mute" style="flex:1;overflow-wrap:anywhere">${i+1}. ${esc(q.s.prompt.slice(0,80))}</b><button data-q="${i}" class="chip bad">外す</button></div><div class="mute">${esc(mdlName(q.s.model))}・${q.s.w}×${q.s.h}・${q.s.count}枚${q.done?qLeft(q)?`・<b>${q.done}枚まで済み</b>`:'・<b style="color:var(--good)">✓ 完了</b>':''}</div></div>`).join('')||'<p class="mute">キューは空です。</p>';
 }
 $('#qlist').onclick=e=>{const b=e.target.closest('[data-q]');if(!b)return;QUEUE.splice(+b.dataset.q,1);saveQ();drawQ()};
 $('#qAdd').onclick=()=>{
@@ -1279,7 +1280,7 @@ function shareCard(rec){
   const blocks=[];
   if(d.p&&m.prompt)blocks.push(['PROMPT',m.prompt,14,'#e8ecf4']);
   if(d.n&&m.negative)blocks.push(['NEGATIVE',m.negative,6,'#9aa5ba']);
-  if(d.s)blocks.push(['SETTINGS',[m.model,m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,...(m.rescale?['rescale '+m.rescale]:[]),smpName(m.sampler),'seed '+m.seed].join('   '),3,'#9aa5ba']);
+  if(d.s)blocks.push(['SETTINGS',[mdlName(m.model),m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,...(m.rescale?['rescale '+m.rescale]:[]),smpName(m.sampler),'seed '+m.seed].join('   '),3,'#9aa5ba']);
   for(const bl of blocks)bl.push(wrapText(mc,bl[1],iw,bl[2]));
   const H=P+ih+28+blocks.reduce((a,bl)=>a+34+bl[4].length*38+22,0)+P-(blocks.length?0:28);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
@@ -1307,7 +1308,7 @@ function openView(rec,after,list){
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラ別プロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">${i+1}人目</p><pre>${esc(c.prompt)}${c.uc?'\n\n出さない：'+esc(c.uc):''}</pre>`).join('')}`:''}
- <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(s.model)}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
+ <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -1632,7 +1633,7 @@ async function runChain(list,fresh){
 // [項目名, ひとことで, [[値, 説明]…], 迷ったら]
 const HELP={
  negative:['ネガティブ','絵に出てほしくないものを書く欄です。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
- mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラ別プロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['Medium','Fullより軽い版です。このアプリの計算式では、消費も少なめです']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
+ mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラ別プロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['節約','V5 Fullの節約モードです（英語名はMedium）。Opus残量とAnlasの消費が約42%少なくなります。下見や大量生成向き']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
  size:['サイズ','絵の縦横の大きさです。名前と大きさはNovelAIの画面と同じです。形によって、出やすい構図も変わります。',[['縦','1人の立ち絵や全身向き'],['横','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['普通','いちばん使いやすい大きさ。28ステップ以下なら、Opusの無料分で作れます'],['大・壁紙','細かく描けますが、OpusでもAnlasを使います。体が伸びるなど、崩れることも増えます'],['小','細部は粗くなります。構図の下見向き']],'普通・縦（832×1216）。大きくしたいときは、普通で気に入った絵を選んでから「高解像度化」する方法もあります。'],
  steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。'],
  scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
@@ -1731,7 +1732,7 @@ function opusSheet(){
  ${u.isNegative?'<p class="bad" style="color:var(--bad)">回復するまで、V5の生成はAnlasを使います。</p>':''}
  ${f?`<p>満タンまで：<b>約${f.t}</b>（${f.at}）</p><p class="mute">約${fmtWait(opusPer())}ごとに1%、1日で約${Math.round(86400/opusPer())}%回復します。使わずにいた場合の時間です。</p>`:'<p>満タンです（これ以上は回復しません）。</p>'}
  <p>生成できる枚数：${now===null?'今の設定は、Opus残量の対象外です':`今の設定で<b>あと約${now.toLocaleString('ja-JP')}枚</b>`}</p>
- <p class="mute">普通サイズ（832×1216）の場合<br>${[['V5 Full・Curated、23ステップ',23,0],['V5 Full・Curated、28ステップ',28,0],['V5 Full Medium',23,1]].map(([l,st,m])=>`${l}：約${opusCount(832,1216,st,m).toLocaleString('ja-JP')}枚`).join('<br>')}</p>
+ <p class="mute">普通サイズ（832×1216）の場合<br>${[['V5 Full・Curated、23ステップ',23,0],['V5 Full・Curated、28ステップ',28,0],['V5 Full（節約）',23,1]].map(([l,st,m])=>`${l}：約${opusCount(832,1216,st,m).toLocaleString('ja-JP')}枚`).join('<br>')}</p>
  <p class="mute">枚数は、公式の「100%で約1,730枚（23ステップ）」から計算した目安です。</p>
  ${u.purchasedPercent>0?`<p class="mute">追加購入分：${u.purchasedPercent}%</p>`:''}
  <p class="mute">V5を、通常サイズ（1024×1024相当まで）・28ステップ以下・1枚ずつで生成すると、AnlasではなくこのOpus枠を使います。V4.5以前のモデルは枠を使いません。</p>
@@ -1758,7 +1759,7 @@ $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
  all.sort((a,b)=>b.createdAt-a.createdAt);
- const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${r.settings.model}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${smpName(r.settings.sampler)}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
+ const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${mdlName(r.settings.model)}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${smpName(r.settings.sampler)}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
  saveBlob(new Blob([txt],{type:'text/plain'}),'nai-prompts.txt');
 };
 async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
