@@ -241,6 +241,7 @@ const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexed
 const tx=async(mode,fn,store='gen')=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
 const dbAll=()=>tx('readonly',s=>s.getAll());
 const dbPut=r=>tx('readwrite',s=>s.put(r));
+const dbGet=id=>tx('readonly',s=>s.get(id));
 const dbDel=id=>tx('readwrite',s=>s.delete(id));
 const dbClear=()=>tx('readwrite',s=>s.clear());
 
@@ -787,16 +788,29 @@ async function prune(){
   for(const r of old)await dbDel(r.id);
  }catch(e){}
 }
-function dropCard(c){if(c._u)URL.revokeObjectURL(c._u);c.remove()}
+function dropCard(c){if(c._u)URL.revokeObjectURL(c._u);c.remove();saveShown()}
+/* 生成・まとめ画面に出ている画像の並びを覚えておき、次に開いたとき履歴から読み直して同じ表示に戻す */
+const BOXES=['res','mres','bres'];let shownReady=false;
+function saveShown(){if(shownReady)LS.set('shown',Object.fromEntries(BOXES.map(b=>[b,[...$('#'+b).children].map(c=>c.dataset.id)])))}
+const forget=ids=>{const x=new Set([...ids].map(String));for(const b of BOXES)for(const c of [...$('#'+b).children])if(x.has(c.dataset.id))dropCard(c)};
+async function restoreShown(){
+ const sh=LS.get('shown',null);
+ try{
+  if(sh){for(const b of BOXES)for(const id of sh[b]||[]){const rec=await dbGet(id);if(rec)showResult(rec,$('#'+b),true)}}
+  else for(const rec of (await dbAll()).sort((a,b)=>b.createdAt-a.createdAt).slice(0,24))showResult(rec,$('#res'),true);
+  shownReady=true;saveShown();
+ }catch(e){shownReady=true}
+}
 function showResult(rec,box,append){
  const url=URL.createObjectURL(rec.blob);
- const d=document.createElement('div');d.className='card';d._u=url;
- d.innerHTML=`<img src="${url}" alt="生成画像">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${rec.settings.w}×${rec.settings.h}</div><div class="b"><button data-a="open">開く</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
+ const d=document.createElement('div');d.className='card';d._u=url;d.dataset.id=rec.id;
+ d.innerHTML=`<img loading="lazy" style="aspect-ratio:${+rec.settings.w||1}/${+rec.settings.h||1}" src="${url}" alt="生成画像">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${rec.settings.w}×${rec.settings.h}</div><div class="b"><button data-a="open">開く</button><button data-a="save">保存</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
  d.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='open')openView(rec);else if(a==='save')saveImg(rec);
   else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}};
  if(append)box.append(d);else box.prepend(d);
  while(!append&&box.children.length>24)dropCard(box.lastElementChild);
+ saveShown();
 }
 /* ---------- chunks: !macro:名前! と ||a|b|| ---------- */
 function resolveChunks(t,depth=0){
@@ -956,7 +970,7 @@ function openView(rec,after){
   else if(a==='keep'){libAddItem({title:(rec.label||s.prompt.split(',')[0]||'無題').slice(0,30),kind:'prompt',text:s.prompt,tags:[]});toast('帳に保存しました')}
   else if(a==='use'||a==='again'){const miss=apply({...s,rseed:a==='again',count:1},true);persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast(miss?`設定を読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'設定を読み込みました')}
   else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}
-  else if(a==='del'){await dbDel(rec.id).catch(()=>{});v.hidden=true;if(after)after();toast('削除しました')}};
+  else if(a==='del'){await dbDel(rec.id).catch(()=>{});forget([rec.id]);v.hidden=true;if(after)after();toast('削除しました')}};
 }
 
 /* ---------- history ---------- */
@@ -987,7 +1001,7 @@ $('#hall').onclick=()=>{if(!hsel)return;hList.forEach(r=>hsel.add(r.id));renderH
 $('#hdel').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
  if(!confirm(hsel.size+'枚を削除します。元に戻せません。'))return;
- for(const id of hsel)await dbDel(id).catch(()=>{});hsel=null;renderHistory();toast('削除しました');
+ for(const id of hsel)await dbDel(id).catch(()=>{});forget(hsel);hsel=null;renderHistory();toast('削除しました');
 };
 $('#hfv').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
@@ -1262,7 +1276,7 @@ $('#test').onclick=async()=>{
 for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListener('change',()=>{LS.set(key,$('#'+id).value.trim());if(id==='token')loadAnlas().catch(()=>{})});
 $('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
 $('#defneg').addEventListener('change',()=>LS.set('defneg',$('#defneg').value));
-$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。'))return;await dbClear().catch(()=>{});toast('削除しました');renderHistory()};
+$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。'))return;await dbClear().catch(()=>{});for(const b of BOXES)[...$('#'+b).children].forEach(dropCard);toast('削除しました');renderHistory()};
 $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
@@ -1304,7 +1318,7 @@ addTextTools();
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
  $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
  $('#btpl').value=LS.get('btpl','');
- drawPresets();loadAnlas().catch(e=>{if(subOld||e instanceof TypeError)toast('残量の表示には中継サーバーの設定が必要です（「Anlas ?」をタップ）')});loadVibes();
+ drawPresets();loadAnlas().catch(e=>{if(subOld||e instanceof TypeError)toast('残量の表示には中継サーバーの設定が必要です（「Anlas ?」をタップ）')});loadVibes();restoreShown();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
 })();
