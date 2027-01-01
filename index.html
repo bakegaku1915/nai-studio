@@ -102,6 +102,8 @@ button.done{color:var(--good);border-color:var(--good)}
 .vnav{display:flex;align-items:center;justify-content:center;gap:16px;max-width:640px;margin:0 auto 10px}
 [hidden]{display:none!important}
 .sl[hidden],label[hidden]{display:none}
+#negative:disabled{opacity:.5}
+.mute.tover{color:var(--bad);font-weight:700}
 .sl{display:flex;flex-direction:column;gap:2px;min-width:0}
 .sl .num{width:76px;flex:0 0 auto;text-align:center;font-weight:700;padding:6px 4px;-moz-appearance:textfield;appearance:textfield}
 .sl .num::-webkit-inner-spin-button,.sl .num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -127,7 +129,11 @@ button.done{color:var(--good);border-color:var(--good)}
 
 <section id="p-gen" class="col">
  <label><span class="row" style="align-items:center"><span style="flex:1">プロンプト</span><span class="mute" id="tp" style="flex:0 0 auto"></span></span><textarea id="prompt" placeholder="1girl, blue hair, rain, night, city lights"></textarea></label>
+ <label>Quality Tags（画質タグ）<select id="qp"></select></label>
+ <label class="inline"><input type="checkbox" id="tbg">背景透過（Transparent BG）</label>
  <label><span class="row" style="align-items:center"><span style="flex:1">ネガティブプロンプト</span><span class="mute" id="tn" style="flex:0 0 auto"></span></span><textarea id="negative" style="min-height:64px"></textarea></label>
+ <p id="ecoN" class="mute" style="margin:0" hidden>節約では、UC Presetの「強い」だけが使われます。ここやキャラクターに書いたネガティブプロンプトは使われません。</p>
+ <label>UC Preset（ネガティブのプリセット）<select id="ucp"></select></label>
  <div class="row">
   <button id="toLab">日本語で入力・タグを探す（工房）</button>
   <button id="impBtn">画像から設定を読み込む</button>
@@ -141,11 +147,12 @@ button.done{color:var(--good);border-color:var(--good)}
   </div>
  </details>
  <div class="row">
-  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-full-medium">V5 Full（節約）</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
+  <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
+  <label id="modeL">生成モード<select id="mode"><option value="">通常</option><option value="1">節約</option></select></label>
   <label>サイズ<select id="size"><optgroup label="普通"><option value="832x1216">普通・縦　832×1216</option><option value="1216x832">普通・横　1216×832</option><option value="1024x1024">普通・正方形　1024×1024</option></optgroup><optgroup label="大（Anlasを使います）"><option value="1024x1536">大・縦　1024×1536</option><option value="1536x1024">大・横　1536×1024</option><option value="1472x1472">大・正方形　1472×1472</option></optgroup><optgroup label="壁紙（Anlasを使います）"><option value="1088x1920">壁紙・縦　1088×1920</option><option value="1920x1088">壁紙・横　1920×1088</option></optgroup><optgroup label="小"><option value="512x768">小・縦　512×768</option><option value="768x512">小・横　768×512</option><option value="640x640">小・正方形　640×640</option></optgroup><optgroup label="その他"><option value="704x1472">細長い縦　704×1472</option><option value="custom">自分で指定</option></optgroup></select><span id="sizeW" role="status" hidden>このサイズは、OpusでもAnlasを使います</span></label>
  </div>
  <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
- <div class="sl"><span class="bar"><span style="flex:1">ステップ</span><input id="steps" class="num" type="number" inputmode="numeric" min="1" max="50" step="any" value="28" aria-label="ステップの数値"></span><input id="stepsR" type="range" min="1" max="50" step="1" value="28" aria-label="ステップ"><span id="stepsW" role="status" hidden>29以上は、OpusでもAnlasを使います</span></div>
+ <div class="sl"><span class="bar"><span style="flex:1">ステップ</span><input id="steps" class="num" type="number" inputmode="numeric" min="1" max="50" step="any" value="23" aria-label="ステップの数値"></span><input id="stepsR" type="range" min="1" max="50" step="1" value="23" aria-label="ステップ"><span id="stepsW" role="status" hidden>29以上は、OpusでもAnlasを使います</span></div>
  <div class="sl"><span class="bar"><span style="flex:1">CFG（scale）</span><input id="scale" class="num" type="number" inputmode="decimal" min="0" max="10" step="any" value="5" aria-label="CFG（scale）の数値"></span><input id="scaleR" type="range" min="0" max="10" step="0.1" value="5" aria-label="CFG（scale）"></div>
  <div class="sl"><span class="bar"><span style="flex:1">プロンプトガイダンスの再調整</span><input id="rescale" class="num" type="number" inputmode="decimal" min="0" max="1" step="any" value="0" aria-label="プロンプトガイダンスの再調整の数値"></span><input id="rescaleR" type="range" min="0" max="1" step="0.02" value="0" aria-label="プロンプトガイダンスの再調整"></div>
  <div class="row">
@@ -157,7 +164,7 @@ button.done{color:var(--good);border-color:var(--good)}
   <label>連続生成の枚数<input id="count" type="number" inputmode="numeric" min="1" max="20"></label>
  </div>
  <label class="inline"><input type="checkbox" id="rseed">毎回ランダムなシードを使う（外すと、固定シードから +1 ずつ）</label>
- <label class="inline"><input type="checkbox" id="quality">画質タグを自動で足す（qualityToggle）</label>
+ <label class="inline"><input type="checkbox" id="vplus">多様性（Variety+）</label>
  <details id="chbox"><summary>キャラクタープロンプト<span id="chsum" class="mute" style="margin-left:8px"></span></summary>
   <div class="col" style="margin-top:8px">
    <p class="mute">2人以上の絵で、キャラごとに見た目や服、表情を分けて書けます（V4以降）。上の「プロンプト」には、人数（2girls など）、場所、画風など全体のことを書きます。</p>
@@ -282,14 +289,59 @@ const LS={
  get(k,d){try{const v=localStorage.getItem('nai.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
  set(k,v){try{localStorage.setItem('nai.'+k,JSON.stringify(v))}catch(e){}}
 };
-function syncModel(){const m=$('#model').value.trim(),o=[...$('#mpick').options].find(x=>x.value===m);$('#mpick').value=o?m:''}
+function syncModel(){const id=$('#model').value.trim(),m=id.replace(/(diffusion-5-full)-medium$/,'$1');$('#mode').value=m===id?'':'1';$('#modeL').hidden=!/diffusion-5-full$/.test(m);const o=[...$('#mpick').options].find(x=>x.value===m);$('#mpick').value=o?m:''}
 $('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
 $('#model').addEventListener('input',syncModel);
+$('#mode').addEventListener('change',()=>{const e=$('#model');e.value=e.value.trim().replace(/-medium$/,'')+($('#mode').value?'-medium':'');for(const n of['input','change'])e.dispatchEvent(new Event(n,{bubbles:true}))});
 /* native はNovelAIでもV3だけの選択肢。V4以降では出さず、選ばれていたら karras に戻す */
+/* ---------- Quality Tags / UC Preset ----------
+   NovelAIのAPIは qualityToggle や ucPreset だけでは文字を足さない。公式の画面と同じように、送る直前にこちらで足す。
+   文字は公式ドキュメント（qualitytags / undesiredcontent）のもの */
+const H5='lowres, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, dithering, halftone, screentone, multiple views, logo, too many watermarks, negative space, blank page',
+ FUR='{worst quality}, distracting watermark, unfinished, bad quality, {widescreen}, upscale, {sequence}, {{grandfathered content}}, blurred foreground, chromatic aberration, sketch, everyone, [sketch background], simple, [flat colors], ych (character), outline, multiple scenes, [[horror (theme)]], comic',
+ V3H='lowres, {bad}, error, fewer, extra, missing, worst quality, jpeg artifacts, bad quality, watermark, unfinished, displeasing, chromatic aberration, signature, extra digits, artistic error, username, scan, [abstract]';
+const H5H=H5+', @_@, mismatched pupils, glowing eyes, bad anatomy';
+const PRE={
+ '5':{q:{standard:'very aesthetic, masterpiece, no text',light:'very aesthetic, amazing quality, no text'},u:{heavy:H5,light:'lowres, bad hands, bad anatomy, artistic error, sepia, white haze, worst quality, very displeasing, jpeg artifacts, 0::ai-generated::',furry:FUR,human:H5H}},
+ '4-5-full':{q:{standard:'location, very aesthetic, masterpiece, no text'},u:{heavy:H5,light:'lowres, artistic error, scan artifacts, worst quality, bad quality, jpeg artifacts, multiple views, very displeasing, too many watermarks, negative space, blank page',furry:FUR,human:H5H}},
+ '4-5-curated':{q:{standard:'location, masterpiece, no text, -0.8::feet::, rating:general'},u:{heavy:'blurry, lowres, upscaled, artistic error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, halftone, multiple views, logo, too many watermarks, negative space, blank page',light:'blurry, lowres, upscaled, artistic error, scan artifacts, jpeg artifacts, logo, too many watermarks, negative space, blank page',human:'blurry, lowres, upscaled, artistic error, film grain, scan artifacts, bad anatomy, bad hands, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, halftone, multiple views, logo, too many watermarks, @_@, mismatched pupils, glowing eyes, negative space, blank page'}},
+ '4-full':{q:{standard:'no text, best quality, very aesthetic, absurdres'},u:{heavy:'blurry, lowres, error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, multiple views, logo, too many watermarks',light:'blurry, lowres, error, worst quality, bad quality, jpeg artifacts, very displeasing'}},
+ '4-curated':{q:{standard:'rating:general, amazing quality, very aesthetic, absurdres'},u:{heavy:'blurry, lowres, error, film grain, scan artifacts, worst quality, bad quality, jpeg artifacts, very displeasing, chromatic aberration, logo, dated, signature, multiple views, gigantic breasts',light:'blurry, lowres, error, worst quality, bad quality, jpeg artifacts, very displeasing, logo, dated, signature'}},
+ '3':{q:{standard:'best quality, amazing quality, very aesthetic, absurdres'},u:{heavy:V3H,light:'lowres, jpeg artifacts, worst quality, watermark, blurry, very displeasing',human:V3H+', bad anatomy, bad hands, @_@, mismatched pupils, heart-shaped pupils, glowing eyes'}}
+};
+const QN=[['standard','標準'],['light','軽い'],['none','指定なし']],UN=[['heavy','強い'],['light','軽い'],['furry','ケモノモード'],['human','人間に重点を置く'],['none','指定なし']];
+const preOf=m=>{m=String(m||'');return/diffusion-5/.test(m)?PRE['5']:/4-5-curated/.test(m)?PRE['4-5-curated']:/4-5/.test(m)?PRE['4-5-full']:/diffusion-4-curated/.test(m)?PRE['4-curated']:/diffusion-4/.test(m)?PRE['4-full']:/diffusion-3/.test(m)?PRE['3']:{q:{},u:{}}};
+// モデルにない選択肢は、標準／強いに読み替える。未設定（昔の記録）は何も足さない
+const preQ=s=>{const q=preOf(s.model).q;return!s.qp||s.qp==='none'?'':q[s.qp]||q.standard||''};
+const preU=s=>{const u=preOf(s.model).u;return!s.ucp||s.ucp==='none'?'':u[s.ucp]||u.heavy||''};
+const joinTags=(...a)=>a.map(x=>String(x||'').trim().replace(/^[,\s]+|[,\s]+$/g,'')).filter(Boolean).join(', ');
+function fullPrompt(s){
+ const add=joinTags(s.tbg&&/diffusion-5/.test(s.model)&&!/transparent background/i.test(s.prompt)?'transparent background':'',preQ(s));
+ if(!add)return s.prompt;
+ // 絵の中の文字を指定する「text:」より前に入れる
+ const k=/diffusion-[45]/.test(s.model)?s.prompt.search(/(^|[\s,.])text:/i):-1;
+ return k<0?joinTags(s.prompt,add):joinTags(s.prompt.slice(0,k),add)+', '+s.prompt.slice(k).replace(/^[\s,.]+/,'');
+}
+const fullNeg=s=>preU(s)?joinTags(preU(s),s.negative):s.negative;
+/* 画像から読み込んだ文から、足された分を取り除いて選択肢に戻す（二重に足さないため） */
+function splitPre(prompt,neg){
+ const r={prompt,negative:neg,qp:'none',ucp:'none'},by=k=>Object.values(PRE).flatMap(p=>Object.entries(p[k])).sort((a,b)=>b[1].length-a[1].length);
+ for(const[k,t]of by('q')){const i=prompt.indexOf(t);if(i>0){const tail=prompt.slice(i+t.length);if(!tail.trim()||/^[\s,.]*text:/i.test(tail)){r.qp=k;r.prompt=prompt.slice(0,i).replace(/[,\s]+$/,'')+(tail.trim()?', '+tail.replace(/^[\s,.]+/,''):'');break}}}
+ const ns=/^nsfw,\s*/i.exec(neg),n=ns?neg.slice(ns[0].length):neg;
+ for(const[k,t]of by('u'))if(n.startsWith(t)){r.ucp=k;r.negative=joinTags(ns?'nsfw':'',n.slice(t.length));break}
+ return r;
+}
+function syncPre(m){
+ const p=preOf(m),eco=isEco(m),v5=/diffusion-5/.test(m),fill=(id,names,has,def)=>{const e=$(id),v=e.value||def;e.innerHTML=names.filter(([k])=>k==='none'||has[k]).map(([k,n])=>`<option value="${k}">${n}</option>`).join('');e.value=v;if(!e.value)e.value=has[def]?def:'none'};
+ fill('#qp',QN,p.q,'standard');fill('#ucp',UN,p.u,'heavy');
+ $('#ucp').closest('label').hidden=eco;$('#ecoN').hidden=!eco;$('#negative').disabled=eco;
+ $('#tbg').closest('label').hidden=!v5;$('#vplus').closest('label').hidden=!/diffusion-[34]/.test(m);
+}
 const isEco=m=>/diffusion-5.*-medium/.test(m);   // V5 Full（節約）
 /* 節約はNovelAIでもステップ・サンプラー・再調整・ノイズスケジュールを選べない。画面に残った値は使わず、決まった値にする */
-const eff=s=>isEco(s.model)?{...s,steps:23,sampler:'k_euler_ancestral',rescale:0,noise_schedule:'karras'}:s;
+const eff=s=>isEco(s.model)?{...s,steps:14,sampler:'k_euler_ancestral',rescale:0,noise_schedule:'karras',ucp:'heavy',negative:'',chars:(s.chars||[]).map(c=>({...c,uc:''}))}:s;
 function syncNoise(m){
+ syncPre(m);
  for(const k of['steps','rescale','sampler','noise'])$('#'+k).closest('.sl,label').hidden=isEco(m);
  const n=$('#noise'),o=[...n.options].find(x=>x.value==='native'),ok=!/diffusion-[4-9]/.test(m);
  if(ok&&!o)n.add(new Option('native（V3用）','native'));
@@ -297,9 +349,9 @@ function syncNoise(m){
 }
 for(const e of['input','change'])$('#model').addEventListener(e,()=>syncNoise($('#model').value.trim()));
 // 送信する値は k_… のまま、表示だけNovelAIの画面と同じ名前にする
-const mdlName=v=>[...$('#mpick').options].find(o=>o.value&&o.value===v)?.textContent||v||'';
+const mdlName=v=>/5-full-medium$/.test(v)?'V5 Full（節約）':[...$('#mpick').options].find(o=>o.value&&o.value===v)?.textContent||v||'';
 const smpName=v=>[...$('#sampler').options].find(o=>o.value===v)?.textContent||v||'';
-const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,rescale:0,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
+const DEF={prompt:'',negative:'',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:23,scale:5,rescale:0,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,qp:'standard',ucp:'heavy',vplus:false,tbg:false,extra:''};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const words=s=>s.split(/[,\n、]+/).map(x=>x.trim()).filter(Boolean);
 
@@ -344,16 +396,20 @@ function apiUrl(kind,path){
 class ApiError extends Error{constructor(status,text){super('HTTP '+status);this.status=status;this.text=text||''}}
 function buildBody(s,seed,extra){
  s=eff(s);
+ const pr=fullPrompt(s),ng=fullNeg(s);
  const v4=/diffusion-[4-9]/.test(s.model),action=s.inpaint?'infill':s.i2i?'img2img':'generate';
- const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!preQ(s),seed,negative_prompt:ng,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ if(isEco(s.model))delete p.cfg_rescale;
+ // Variety+：描き始めだけCFGを外す。V5にはない
+ if(s.vplus&&/diffusion-[34]/.test(s.model))p.skip_cfg_above_sigma=(/4-5/.test(s.model)?58:19)*Math.sqrt(s.w*s.h/1011712);
  if(action==='img2img')p.extra_noise_seed=seed;
  if(v4){
   const ch=charsOn(s),coords=!!s.coords&&ch.length>0,ctr=c=>coords?posOf(c,s.inpaint?inpModel(s.model):s.model):{x:.5,y:.5},cap=k=>ch.map(c=>({char_caption:c[k].trim(),centers:[ctr(c)]}));
-  p.v4_prompt={caption:{base_caption:s.prompt,char_captions:cap('prompt')},use_coords:coords,use_order:true};
-  p.v4_negative_prompt={caption:{base_caption:s.negative,char_captions:cap('uc')},legacy_uc:false};
+  p.v4_prompt={caption:{base_caption:pr,char_captions:cap('prompt')},use_coords:coords,use_order:true};
+  p.v4_negative_prompt={caption:{base_caption:ng,char_captions:cap('uc')},legacy_uc:false};
   if(ch.length)p.characterPrompts=ch.map(c=>({prompt:c.prompt.trim(),uc:c.uc.trim(),center:ctr(c),enabled:true}));
  }
- return {input:s.prompt,model:s.inpaint?inpModel(s.model):s.model,action,parameters:Object.assign(p,extra||{})};
+ return {input:pr,model:s.inpaint?inpModel(s.model):s.model,action,parameters:Object.assign(p,extra||{})};
 }
 async function inflateRaw(u){return new Uint8Array(await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())}
 async function extractImages(buf){
@@ -401,7 +457,7 @@ function explain(e){
 function collect(){
  const sz=$('#size').value;let w,h;
  if(sz==='custom'){w=+$('#cw').value;h=+$('#ch').value}else[w,h]=sz.split('x').map(Number);
- return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:$('#scale').value===''?5:+$('#scale').value,rescale:+$('#rescale').value||0,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid})),chars:CHARS.map(c=>({...c})),coords:$('#chpos').checked,i2i:SRC&&SRC.on?{sid:SRC.sid,str:SRC.str,noise:SRC.noise}:null};
+ return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||23,scale:$('#scale').value===''?5:+$('#scale').value,rescale:+$('#rescale').value||0,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),qp:$('#qp').value||'none',ucp:$('#ucp').value||'none',vplus:$('#vplus').checked,tbg:$('#tbg').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid})),chars:CHARS.map(c=>({...c})),coords:$('#chpos').checked,i2i:SRC&&SRC.on?{sid:SRC.sid,str:SRC.str,noise:SRC.noise}:null};
 }
 /* 以前は追加パラメータに書いていた cfg_rescale を、スライダーの値に移す */
 function pullRescale(s){
@@ -409,7 +465,7 @@ function pullRescale(s){
  return s;
 }
 /* スライダーと数値欄を同じ値にそろえる。値の本体は数値欄（#steps など） */
-const SLIDE={steps:28,scale:5,rescale:0};
+const SLIDE={steps:23,scale:5,rescale:0};
 function setNum(k,v){$('#'+k).value=v;$('#'+k+'R').value=v;stepsWarn()}
 /* 28を超えるとOpusの無料分から外れるので、色と文で知らせる */
 function stepsWarn(){const o=+$('#steps').value>28;$('#steps').closest('.sl').classList.toggle('over',o);$('#stepsW').hidden=!o}
@@ -425,12 +481,16 @@ for(const k in SLIDE){
 }
 function apply(s,withVibes){
  snap();
+ // 昔の記録では画質タグなどが実際には足されていなかったので、同じ絵になるように「指定なし」で読む
+ if(s.qp===undefined)s={...s,qp:'none',ucp:'none'};
+ // 節約の記録には固定の値が入っている。画面に残っている通常用の設定は消さない
+ if(s.eco){const c=collect();s={...s,steps:c.steps,sampler:c.sampler,rescale:c.rescale,noise_schedule:c.noise_schedule,ucp:c.ucp,negative:c.negative}}
  s=pullRescale({...DEF,...s});$('#vnorm').checked=s.vnorm!==false;
  $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;syncModel();
  const key=s.w+'x'+s.h,opt=[...$('#size').options].find(o=>o.value===key);
  $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
  setNum('steps',s.steps);setNum('scale',s.scale);setNum('rescale',+s.rescale||0);$('#sampler').value=s.sampler;syncNoise(s.model);$('#noise').value=s.noise_schedule;if(!$('#noise').value)$('#noise').value='karras';
- $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
+ $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#qp').value=s.qp;if(!$('#qp').value)$('#qp').value='standard';$('#ucp').value=s.ucp;if(!$('#ucp').value)$('#ucp').value='heavy';$('#vplus').checked=!!s.vplus;$('#tbg').checked=!!s.tbg;$('#extra').value=s.extra||'';
  if(Array.isArray(s.chars))CHARS=s.chars.map(cleanChar);else if(withVibes)CHARS.forEach(c=>c.on=false);
  $('#chpos').checked=!!s.coords;drawChars();tokens();drawCost();
  if(withVibes){
@@ -550,7 +610,13 @@ function tokEst(s){
  let n=0;for(const x of t.match(/[A-Za-z0-9']+|[^\sA-Za-z0-9']/g)||[])n+=/^[A-Za-z0-9']+$/.test(x)?Math.max(1,Math.ceil(x.length/6)):1;
  return n;
 }
-function tokens(){$('#tp').textContent='約'+tokEst($('#prompt').value)+' tokens';$('#tn').textContent='約'+tokEst($('#negative').value)+' tokens'}
+/* 上限はNovelAI公式の数字。V4・V4.5はキャラクターの分も合計で数える。自動で足す文字も含める。数は目安 */
+const tokMax=m=>/5-curated/.test(m)&&!/4-5/.test(m)?703:/diffusion-5/.test(m)?1471:/diffusion-4/.test(m)?512:225;
+function tokens(){
+ const s=eff(collect()),mx=tokMax(s.model),ch=/diffusion-4/.test(s.model)?charsOn(s):[];
+ const put=(id,txt)=>{const n=tokEst(txt),e=$(id),o=n>mx;e.textContent=`約${n.toLocaleString('ja-JP')} / ${mx.toLocaleString('ja-JP')} トークン${o?'（超過）':''}`;e.classList.toggle('tover',o)};
+ put('#tp',[fullPrompt(s),...ch.map(c=>c.prompt)].join(' '));put('#tn',[fullNeg(s),...ch.map(c=>c.uc)].join(' '));
+}
 $('#prompt').addEventListener('input',tokens);$('#negative').addEventListener('input',tokens);
 $('#cv').onclick=()=>{
  const f=$('#cf').value,t=$('#ct').value;if(f===t)return toast('書式が同じです');snap();
@@ -606,7 +672,7 @@ function parseMeta(t){
   m.prompt=v4(nai.v4_prompt)||s(nai.prompt||t.Description);m.negative=v4(nai.v4_negative_prompt)||s(nai.uc);
   const cc=nai.v4_prompt?.caption?.char_captions||[],cu=nai.v4_negative_prompt?.caption?.char_captions||[];
   m.chars=cc.map((c,i)=>({prompt:s(c.char_caption),uc:s(cu[i]?.char_caption),x:c.centers?.[0]?.x,y:c.centers?.[0]?.y}));m.coords=!!nai.v4_prompt?.use_coords;
-  m.seed=s(nai.seed);m.steps=s(nai.steps);m.sampler=s(nai.sampler);m.cfg=s(nai.scale);m.rescale=+nai.cfg_rescale||0;return m;
+  m.seed=s(nai.seed);m.steps=s(nai.steps);m.sampler=s(nai.sampler);m.cfg=s(nai.scale);m.rescale=+nai.cfg_rescale||0;m.vplus=+nai.skip_cfg_above_sigma>0;return m;
  }
  const p=t.parameters||(/Steps:\s*\d/.test(t.Comment||'')?t.Comment:'');
  if(p&&!p.trim().startsWith('{')){
@@ -628,7 +694,7 @@ $('#impFile').onchange=async e=>{
   if(!t.parameters&&!t.Comment&&bmp){try{t={...t,...await stealth(bmp)}}catch(x){}}
   const m=parseMeta(t);
   if(!m.prompt&&!m.negative){bmp&&bmp.close&&bmp.close();return toast('この画像には、読み取れる設定がありませんでした')}
-  const cur=collect(),s={...cur,prompt:m.prompt,negative:m.negative||cur.negative,chars:(m.chars||[]).map(cleanChar),coords:!!m.coords};
+  const sp=splitPre(m.prompt,m.negative||''),cur=collect(),s={...cur,...sp,tbg:false,vplus:!!m.vplus,chars:(m.chars||[]).map(cleanChar),coords:!!m.coords};
   if(/^\d+$/.test(m.seed)){s.seed=m.seed;s.rseed=false}
   if(+m.steps>0)s.steps=+m.steps;
   if(+m.cfg>0)s.scale=+m.cfg;if(m.rescale!==undefined)s.rescale=m.rescale;
@@ -1017,7 +1083,7 @@ function costText(s,n){
  return `消費の目安：${t?'約'+t.toLocaleString('ja-JP'):'0'} Anlas`+(n>1&&c.per?`（1枚 約${c.per}）`:'')+(c.once?`（ポーション変換 ${c.once} を含む・初回だけ）`:'')+(c.bar?'・V5のOpus残量を使います':'')+(c.known?'':'（プラン未確認。Opusの無料分は引いていません）');
 }
 let costT;
-function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();drawOpusI(s);$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
+function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();tokens();drawOpusI(s);$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
 
 /* ---------- 部分修正（Inpaint） ---------- */
 let PT=null;
@@ -1140,13 +1206,13 @@ const stFn=el=>(m,err)=>{el.textContent=m;el.className='st '+(err?'err':'mute')}
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
  c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
- c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();
+ const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();   // 透明な所が黒くならないように白を敷く
  return new Promise(r=>c.toBlob(r,'image/jpeg',.8));
 }
 async function keepRec(blob,s,seed,label){
- s=eff(s);
+ const eco=isEco(s.model);s=eff(s);
  const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
-  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.grp?{grp:s.grp}:{})}};
+  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,qp:s.qp||'none',ucp:s.ucp||'none',vplus:!!s.vplus&&/diffusion-[34]/.test(s.model),tbg:!!s.tbg&&/diffusion-5/.test(s.model),...(eco?{eco:true}:{}),seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.grp?{grp:s.grp}:{})}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
@@ -1358,7 +1424,7 @@ function openView(rec,after,list){
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブプロンプト</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラクタープロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">キャラクター${i+1}</p><pre>${esc(c.prompt)}${c.uc?'\n\nネガティブプロンプト：'+esc(c.uc):''}</pre>`).join('')}`:''}
- <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
+ <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -1683,19 +1749,23 @@ async function runChain(list,fresh){
 // [項目名, ひとことで, [[値, 説明]…], 迷ったら]
 const HELP={
  negative:['ネガティブプロンプト','絵に出てほしくないものを書く欄です。NovelAIの「除外したい要素」と同じです。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
- mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラクタープロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['節約','V5 Fullの節約モードです（英語名はMedium）。Opus残量とAnlasの消費が約42%少なくなります。下見や大量生成向き']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
+ mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラクタープロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['節約','V5 Fullを選ぶと出る「生成モード」で切り替えます']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
  size:['サイズ','絵の縦横の大きさです。名前と大きさはNovelAIの画面と同じです。形によって、出やすい構図も変わります。',[['縦','1人の立ち絵や全身向き'],['横','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['普通','いちばん使いやすい大きさ。28ステップ以下なら、Opusの無料分で作れます'],['大・壁紙','細かく描けますが、OpusでもAnlasを使います。体が伸びるなど、崩れることも増えます'],['小','細部は粗くなります。構図の下見向き']],'普通・縦（832×1216）。大きくしたいときは、普通で気に入った絵を選んでから「高解像度化」する方法もあります。'],
- steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。V5 Full（節約）では選べません。'],
+ steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'NovelAIの初期値は23です。28まではOpusの無料分で使えます。V5 Full（節約）では選べません。'],
  scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
  rescale:['プロンプトガイダンスの再調整','CFGを上げたときに、色が濃すぎたりコントラストがきつくなったりするのを抑える数値です。',[['0','補正なし'],['0.2〜0.4','色のきつさを抑えたいときの、最初の目安'],['1に近い','補正が強く、色がくすんだり、のっぺりしたりしやすい']],'0。CFGが低めなら、0のままでも困らないことが多いです。V5 Full（節約）では使えません。'],
  sampler:['サンプラー','ノイズを消して絵にしていく「手順」の違いです。上手い下手というより、仕上がりのクセが変わります。',[['Euler Ancestral','定番。途中で少しノイズを足しながら描くので、変化に富んだ絵になります。ステップ数を変えると構図も変わりやすい'],['DPM++ 2M','くっきりめで安定。少ないステップでもまとまりやすい'],['DPM++ 2S Ancestral','細部を描き込みやすい。途中でノイズを足すので、変化も出ます'],['DPM++ 2M SDE','くっきりめで、少ないステップでもまとまりやすい。DPM++ 2Mに、途中でノイズを足す動きを加えた版です'],['DPM++ SDE','描き込みが濃く、質感が出やすい。途中でノイズを足します'],['Euler','素直で安定。柔らかめの仕上がり。ステップ数を変えても構図が変わりにくい'],['DDIM（V3用）','V3用の古い方式。V4以降では選ばないでください']],'Euler Ancestral。NovelAI公式は、これとDPM++ 2Mをすすめています。V5 Full（節約）では選べません。'],
  noise:['ノイズスケジュール','ノイズを「どの段階で、どれくらい」減らすかの配分です。サンプラーほど大きな違いは出ません。',[['karras','定番。NovelAI公式によると、体を描くのが得意です'],['exponential','karrasに似ています。公式によると、DPM++ 2Mのようなサンプラーと相性が良い配分です'],['polyexponential','公式によると、手や指などの細部が得意です'],['native（V3用）','V3だけで選べる古い配分です。V4以降のモデルでは一覧に出ません']],'karras。手や指の崩れが気になるときは、polyexponentialも試す価値があります。V5 Full（節約）では選べません。'],
  seed:['シード','絵の出発点になるノイズの番号です。',[['同じ番号','ほかの設定も同じなら、ほぼ同じ絵になります。プロンプトを少しだけ変えて比べたいときに便利です'],['違う番号','同じプロンプトでも、構図やポーズが変わります'],['「毎回ランダム」をオン','ここに入れた番号は使わず、毎回違う絵になります']],'普段はランダム。気に入った絵を少し直したいときだけ、その絵のシードに固定します。'],
- quality:['画質タグの自動追加','きれいに仕上げるためのタグ（best qualityなど）を、NovelAIが自動で足します。',[['オン','手軽に仕上がりが安定します。絵柄は少し「きれいめ」に寄ります'],['オフ','自分で書いたタグだけで描きます。画風にこだわるとき向き']],'オン。自分で画質タグを書いているなら、重複するのでオフでもかまいません。']
+ qp:['Quality Tags（画質タグ）','きれいに仕上げるためのタグを、プロンプトの最後に自動で足します。NovelAIと同じ文字です。',[['標準','masterpieceなどを足します。仕上がりが安定します'],['軽い','標準より控えめです。V5だけで選べます'],['指定なし','自分で書いたタグだけで描きます。画風にこだわるとき向き']],'標準。絵の中に文字を入れたいときは「指定なし」。足すタグに、文字を出さない「no text」が入っているためです。'],
+ ucp:['UC Preset（ネガティブのプリセット）','よくある失敗を避けるための文字を、ネガティブプロンプトの最初に自動で足します。NovelAIと同じ文字です。',[['強い','幅広く避けます。しっかり整えたいとき向き'],['軽い','避けるものを絞ります。絵柄を変えたくないとき向き'],['ケモノモード','ケモノのキャラクター向き。V4.5 FullとV5で選べます'],['人間に重点を置く','「強い」に、目や体の崩れを避ける文字を足したもの。人物の絵向き'],['指定なし','自分で書いたものだけを使います']],'強い。人物の目や体が崩れやすいときは「人間に重点を置く」。'],
+ mode:['生成モード','V5 Fullの作り方の切り替えです。',[['通常','ステップやサンプラーなどを自分で決められます'],['節約','Opus残量とAnlasの消費が約42%少なくなります。14ステップ・Euler Ancestral・UC Preset「強い」に固定され、ネガティブプロンプトと再調整は使えません']],'構図を探すときや大量に作るときは節約、仕上げは通常。'],
+ vplus:['多様性（Variety+）','描き始めの大まかな形を決める段階だけ、プロンプトの縛り（CFG）を外します。V3〜V4.5で使えます。',[['オン','同じプロンプトでも、構図やポーズに変化が出ます。指示が効きにくくなることもあります'],['オフ','プロンプトの指示に忠実になります']],'オフ。似た絵ばかりになるときだけオンにします。キャラクターの位置を指定しているときは、オフが向いています。'],
+ tbg:['背景透過（Transparent BG）','V5だけの機能です。プロンプトに「transparent background」を足して、背景のない絵を作ります。',[['効きにくいとき','プロンプトに 2.1::transparent background:: と書いて強めます'],['保存','PNGなら透明のまま残ります。ほかの形式に変えると、透明でなくなることがあります']],'オフ。立ち絵や素材を作るときだけオンにします。']
 };
 function helpSheet(k){
- const[t,lead,rows,tip]=HELP[k],c=$('#'+k),cur=k==='sampler'||k==='noise'?c.selectedOptions[0]?.textContent:'';
- const el=sheet(`<h2 style="margin-top:0">${t}</h2><p>${lead}</p><dl class="hp">${rows.map(([a,b])=>`<dt>${a}${a===cur?' <span class="now">今の設定</span>':''}</dt><dd>${b}</dd>`).join('')}</dl><p class="tip"><b>迷ったら：</b>${tip}</p><p class="mute" style="margin:14px 0 6px">ほかの項目</p><div class="row" style="gap:6px">${Object.keys(HELP).filter(x=>x!==k).map(x=>`<button class="chip" data-help="${x}">${HELP[x][0]}</button>`).join('')}</div>`);
+ const[t,lead,rows,tip]=HELP[k],c=$('#'+k),add=k==='qp'?preQ(collect()):k==='ucp'?preU(collect()):'',cur=c.tagName==='SELECT'&&k!=='mpick'&&k!=='size'?c.selectedOptions[0]?.textContent:'';
+ const el=sheet(`<h2 style="margin-top:0">${t}</h2><p>${lead}</p><dl class="hp">${rows.map(([a,b])=>`<dt>${a}${a===cur?' <span class="now">今の設定</span>':''}</dt><dd>${b}</dd>`).join('')}</dl>${add?`<p class="mute" style="margin:12px 0 4px">今足される文字</p><pre>${esc(add)}</pre>`:''}<p class="tip"><b>迷ったら：</b>${tip}</p><p class="mute" style="margin:14px 0 6px">ほかの項目</p><div class="row" style="gap:6px">${Object.keys(HELP).filter(x=>x!==k).map(x=>`<button class="chip" data-help="${x}">${HELP[x][0]}</button>`).join('')}</div>`);
  el.scrollTop=0;el.parentElement.scrollTop=0;
 }
 for(const k in HELP){
@@ -2109,6 +2179,8 @@ document.addEventListener('click',e=>{
 /* ---------- start ---------- */
 (()=>{
  const f=LS.get('form',null),neg=LS.get('defneg',null);
+ // 以前の画面の内容：効いていなかった画質タグと、なかったUC Presetを、NovelAIの初期値にする
+ if(f&&f.qp===undefined){f.qp=f.quality===false?'none':'standard';f.ucp='heavy';if(f.negative==='lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry')f.negative=''}
  apply(f||{...DEF,...(neg!=null?{negative:neg}:{})});
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
  $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
