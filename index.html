@@ -459,13 +459,17 @@ async function extractImages(buf){
  if(!out.length)throw new Error('zipの中に画像がありませんでした');
  return out;
 }
+/* 生成時間：最後に成功した1回の、送ってから画像を受け取り終わるまで（ミリ秒）。やり直しの待ち時間は入れない */
+let genMs=0;
+const secT=ms=>{const s=ms/1000;return s<59.95?s.toFixed(1)+'秒':`${Math.floor(Math.round(s)/60)}分${Math.round(s)%60}秒`};
 async function requestImage(s,seed,extra,token,signal){
  const body=JSON.stringify(buildBody(s,seed,extra));
  for(let t=0;;t++){
-  const r=await fetch(apiUrl('image','/ai/generate-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body,signal});
+  const t0=Date.now(),r=await fetch(apiUrl('image','/ai/generate-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body,signal});
   if(r.status===429&&t<3){await sleep(3000*(t+1));continue}
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  return extractImages(await r.arrayBuffer());
+  const buf=await r.arrayBuffer();genMs=Date.now()-t0;
+  return extractImages(buf);
  }
 }
 function explain(e){
@@ -1202,10 +1206,11 @@ async function upscale(rec,say){
  try{
   const fd=new FormData();fd.append('image',new Blob([png],{type:'image/png'}),'blob');
   fd.append('request',new Blob([JSON.stringify({image:'image',model:'nai-diffusion-5-full',declared_blur_sigma:0})],{type:'application/json'}),'blob');
-  const r=await fetch(apiUrl('image','/ai/upscale'),{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd,signal:ctl.signal});
+  const t0=Date.now(),r=await fetch(apiUrl('image','/ai/upscale'),{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd,signal:ctl.signal});
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  const [b]=await extractImages(await r.arrayBuffer()),o=await createImageBitmap(b),out=[o.width,o.height];o.close&&o.close();
-  const nr=await keepRec(b,{...rec.settings,up:true,out,chars:(rec.settings.chars||[]).map(c=>({...c,on:true}))},rec.settings.seed,'高解像度化');showResult(nr,$('#res'),false);
+  const buf=await r.arrayBuffer();genMs=Date.now()-t0;
+  const [b]=await extractImages(buf),o=await createImageBitmap(b),out=[o.width,o.height];o.close&&o.close();
+  const nr=await keepRec(b,{...rec.settings,up:true,out,chars:(rec.settings.chars||[]).map(c=>({...c,on:true}))},rec.settings.seed,'高解像度化',genMs);showResult(nr,$('#res'),false);
   setBusy(false);loadAnlas().catch(()=>{});openView(nr,null,resList);toast(`${out[0]}×${out[1]} になりました`);
  }catch(e){setBusy(false,e.name==='AbortError'?'':'err');say(explain(e),true)}
 }
@@ -1320,9 +1325,9 @@ async function makeThumb(blob){
  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.drawImage(bmp,0,0,c.width,c.height);bmp.close&&bmp.close();   // 透明な所が黒くならないように白を敷く
  return new Promise(r=>c.toBlob(r,'image/jpeg',.8));
 }
-async function keepRec(blob,s,seed,label){
+async function keepRec(blob,s,seed,label,ms){
  const eco=isEco(s.model);s=eff(s);
- const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
+ const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',...(ms>0?{ms}:{}),
   settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,qp:s.qp||'none',ucp:s.ucp||'none',vplus:!!s.vplus&&/diffusion-[34]/.test(s.model),tbg:!!s.tbg&&/diffusion-5/.test(s.model),...(eco?{eco:true}:{}),seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.tool?{tool:s.tool}:{}),...(s.enh?{enh:s.enh}:{}),...(s.grp?{grp:s.grp}:{})}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
@@ -1353,7 +1358,7 @@ const dims=r=>r.settings.out||[+r.settings.w||1,+r.settings.h||1],resList=()=>[.
 function showResult(rec,box,append){
  const url=URL.createObjectURL(rec.blob);
  const d=document.createElement('div');d.className='card';d._u=url;d._rec=rec;d.dataset.id=rec.id;const [W,H]=dims(rec);
- d.innerHTML=`<span class="sv"${rec.saved?'':' hidden'}>✓ 保存済み</span><img loading="lazy" style="aspect-ratio:${W}/${H}" src="${url}" alt="生成画像を開く" data-a="open" role="button" tabindex="0">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${W}×${H}</div><div class="b"><button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 済':'保存'}</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
+ d.innerHTML=`<span class="sv"${rec.saved?'':' hidden'}>✓ 保存済み</span><img loading="lazy" style="aspect-ratio:${W}/${H}" src="${url}" alt="生成画像を開く" data-a="open" role="button" tabindex="0">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${W}×${H}${rec.ms?'・'+secT(rec.ms):''}</div><div class="b"><button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 済':'保存'}</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
  d.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='open')openView(rec,null,()=>[...box.children].map(c=>c._rec));else if(a==='save')saveImg(rec);
   else if(a==='fav')patchRec(rec,{fav:!rec.fav})};
@@ -1412,7 +1417,7 @@ async function runJobs(jobs,box,st,append,opt={}){
  if(!opt.confirmed&&jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
  setBusy(true);ctl=new AbortController();st('');opt.onStart&&opt.onStart();
  let lock=null;if(opt.wake)try{lock=await navigator.wakeLock.request('screen')}catch(e){}
- let done=0,failed=false;const vst={memo:new Map()},grd=opt.guard?guardNew():null;
+ let done=0,failed=false,msSum=0,msN=0;const vst={memo:new Map()},grd=opt.guard?guardNew():null;
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
   const j0=jobs[i],lb=[j0.tag,j0.label].filter(Boolean).join('：');let j=j0;
@@ -1425,14 +1430,16 @@ async function runJobs(jobs,box,st,append,opt={}){
     if(Object.keys(vp).length)st(`生成中 ${i+1}/${jobs.length}`+(lb?`（${lb}）`:''));
     return await requestImage(j.s,j.seed,{...vp,...(await crefParams(j.s,vst)),...(await srcParams(j.s,vst)),...(j.extra||{})},token,ctl.signal);
    },opt.retry,ctl.signal,m=>st(m+`（${i+1}/${jobs.length}）`));
-   for(const b of blobs){const rec=await keepRec(b,j.s,j.seed,j.label);showResult(rec,box,append);opt.onRec&&opt.onRec(rec);done++}
+   msSum+=genMs;msN++;
+   for(const b of blobs){const rec=await keepRec(b,j.s,j.seed,j.label,genMs);showResult(rec,box,append);opt.onRec&&opt.onRec(rec);done++}
    HTAGS=null;
    opt.onDone&&opt.onDone(i);
   }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
   if(i<jobs.length-1)for(const end=Date.now()+(j0.wait||opt.wait||800);Date.now()<end&&!ctl.signal.aborted;)await sleep(Math.min(200,Math.max(1,end-Date.now())));
  }
  setBusy(false,ctl.signal.aborted?'':failed?'err':'ok',jobs.length>1);lock&&lock.release().catch(()=>{});
- if(!failed)st(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
+ const tm=msN?`（生成時間 ${msN>1?'平均 ':''}${secT(msSum/msN)}）`:'';
+ if(!failed)st((ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`)+tm);
  if(vst.raw&&!failed&&!LS.get('wkNoticed',false)){LS.set('wkNoticed',true);workerSheet(true)}
  drawVibes();
  loadAnlas().catch(()=>{});
@@ -1558,7 +1565,7 @@ function openView(rec,after,list){
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood||s.tool||s.enh?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="tool">加工ツール</button><button data-a="enh">Enhance</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブプロンプト</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラクタープロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">キャラクター${i+1}</p><pre>${esc(c.prompt)}${c.uc?'\n\nネガティブプロンプト：'+esc(c.uc):''}</pre>`).join('')}`:''}
- <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.tool?`加工ツール（${esc(toolJp(s.tool))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
+ <p class="mute">${rec.ms?`生成時間 ${secT(rec.ms)}<br>`:''}${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.tool?`加工ツール（${esc(toolJp(s.tool))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -2058,7 +2065,7 @@ $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
  all.sort((a,b)=>b.createdAt-a.createdAt);
- const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${mdlName(r.settings.model)}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${smpName(r.settings.sampler)}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
+ const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${mdlName(r.settings.model)}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${smpName(r.settings.sampler)}  seed: ${r.settings.seed}${r.ms?'  time: '+(r.ms/1000).toFixed(1)+'s':''}`].join('\n')).join('\n\n---\n\n');
  saveBlob(new Blob([txt],{type:'text/plain'}),'nai-prompts.txt');
 };
 async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
@@ -2114,10 +2121,10 @@ const vSay=(m,e)=>{const x=$('#vst');if(x)stFn(x)(m,e)};
 async function requestTool(body,token,signal,all){
  const b=JSON.stringify(body);
  for(let t=0;;t++){
-  const r=await fetch(apiUrl('image','/ai/augment-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:b,signal});
+  const t0=Date.now(),r=await fetch(apiUrl('image','/ai/augment-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:b,signal});
   if(r.status===429&&t<3){await sleep(3000*(t+1));continue}
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  const im=await extractImages(await r.arrayBuffer());return all?im:im[0];
+  const buf=await r.arrayBuffer();genMs=Date.now()-t0;const im=await extractImages(buf);return all?im:im[0];
  }
 }
 async function moodSheet(rec){
@@ -2152,7 +2159,7 @@ async function runMoods(rec,plan,opt,w,h){
    if(sg.aborted)break;vSay(`表情を変えています ${i+1}/${plan.length}（${moodJp(k)}）`);
    const b=await requestTool({image:img,width:w,height:h,req_type:'emotion',prompt:k+';;'+(k==='neutral'?'':opt.tag),defry:k==='neutral'&&opt.neu?0:opt.def},token,sg);
    const o=await createImageBitmap(b),out=[o.width,o.height];o.close&&o.close();
-   last=await keepRec(b,{...rec.settings,mood:k,grp:id,out,up:false,inpaint:null,i2i:null},rec.settings.seed,'表情：'+moodJp(k));GRP.add(id);showResult(last,$('#res'),false);n++;
+   last=await keepRec(b,{...rec.settings,mood:k,grp:id,out,up:false,inpaint:null,i2i:null},rec.settings.seed,'表情：'+moodJp(k),genMs);GRP.add(id);showResult(last,$('#res'),false);n++;
    if(k==='neutral'&&opt.neu&&plan.length>1)img=await toB64Png(await coverCanvas(b,w,h));
    if(i<plan.length-1)await sleep(1000);
   }
@@ -2184,7 +2191,7 @@ async function runTool(rec,k,o,w,h){
  setBusy(true);ctl=new AbortController();vSay(toolJp(k)+'をしています…');const id=grpId(rec);let last=null,n=0;
  try{
   const ims=await requestTool({image:await toB64Png(await coverCanvas(rec.blob,w,h)),width:w,height:h,req_type:k,...(k==='colorize'?{prompt:o.prompt,defry:o.defry}:{})},token,ctl.signal,true);
-  for(const[i,b]of ims.entries()){const tl=ims.length>1?k+':'+(BGN[i]||i+1):k,r=await keepRec(b,{...rec.settings,tool:tl,grp:id,out:await imgSize(b),mood:null,up:false,enh:false,inpaint:null,i2i:null},rec.settings.seed,toolJp(tl));last=last||r;showResult(r,$('#res'),false);n++}
+  for(const[i,b]of ims.entries()){const tl=ims.length>1?k+':'+(BGN[i]||i+1):k,r=await keepRec(b,{...rec.settings,tool:tl,grp:id,out:await imgSize(b),mood:null,up:false,enh:false,inpaint:null,i2i:null},rec.settings.seed,toolJp(tl),genMs);last=last||r;showResult(r,$('#res'),false);n++}
   GRP.add(id);setBusy(false);toast(`${toolJp(k)}：${n}枚できました`);if(last)openView(last,null,resList);
  }catch(e){setBusy(false,e.name==='AbortError'?'':'err');vSay(explain(e),e.name!=='AbortError')}
  loadAnlas().catch(()=>{});
