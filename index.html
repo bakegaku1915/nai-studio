@@ -76,6 +76,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
 .vb img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--line);flex:0 0 auto}
 .vb b{font-variant-numeric:tabular-nums}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);min-height:32px}
+#anlas{display:inline-flex;flex-direction:column;align-items:flex-end;justify-content:center;height:auto;line-height:1.25;white-space:nowrap}#anlas small{font-size:11px;opacity:.8}
 #pbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;overflow:auto}#pbox>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:520px}#pbox textarea{width:100%;font-size:16px}
 .txt-tools{display:flex;gap:6px;justify-content:flex-end}
 .txt-tools.sg>[data-txt]{display:none}
@@ -2112,7 +2113,8 @@ async function loadAnlas(){
  if(!token){$('#anlas').textContent='Anlas —';SUB=null;drawOpus();return null}
  try{
   const j=await fetchSub(token),t=j.trainingStepsLeft||{},n=(+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0);
-  SUB=j;$('#anlas').textContent='Anlas '+n.toLocaleString('ja-JP');drawOpus();return n;
+  SUB=j;const f=v=>(+v||0).toLocaleString('ja-JP');
+  $('#anlas').innerHTML=`<span>Anlas ${f(n)}</span><small>サブスク ${f(t.fixedTrainingStepsLeft)}</small><small>購入 ${f(t.purchasedTrainingSteps)}</small>`;drawOpus();return n;
  }catch(e){$('#anlas').textContent='Anlas ?';throw e}
 }
 function opusSheet(){
