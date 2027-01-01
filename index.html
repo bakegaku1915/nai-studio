@@ -1407,6 +1407,7 @@ async function withRetry(f,waits,signal,say){
 }
 /* マクロの自動停止：次の1枚に、Opus残量かAnlasが足りなければ理由を返す。
    始めた時点でOpus残量がなかったときだけ、（確認画面で見た）Anlasでの生成を続ける */
+const anlasSplit=()=>{const x=SUB&&SUB.trainingStepsLeft||{},f=v=>(+v||0).toLocaleString('ja-JP');return `サブスク ${f(x.fixedTrainingStepsLeft)}・購入 ${f(x.purchasedTrainingSteps)}`};
 const anlasNow=()=>{const x=SUB&&SUB.trainingStepsLeft||{};return(+x.fixedTrainingStepsLeft||0)+(+x.purchasedTrainingSteps||0)};
 const hasUsage=()=>!!(SUB&&SUB.usage&&SUB.usage.percent!=null);
 /* マクロを止める条件。opus：Opus残量がなくなったとき（stop＝止める／go＝Anlasで続ける）、min：残しておくAnlas */
@@ -1934,7 +1935,7 @@ function mPrep(m){
 }
 const guardHtml=()=>{const o=gOpt();return `<div class="lib" id="gdb"><b>自動で止める条件</b><label>Opus残量がなくなったら<select data-g="opus"><option value="stop"${o.opus==='stop'?' selected':''}>止める</option><option value="go"${o.opus==='go'?' selected':''}>Anlasを使って続ける</option></select></label>
  <label>残しておくAnlas（これより減る前に止める）<input data-g="min" type="number" inputmode="numeric" min="0" step="1" value="${o.min||''}" placeholder="0（なくなるまで使う）"></label>
- <p class="mute" style="margin:0">${SUB?`今のAnlas：${anlasNow().toLocaleString('ja-JP')}${hasUsage()?`・Opus残量：${Math.round(opusHave())}%`:''}`:'今は残量を確認できていません。確認できないままだと、自動では止まりません。'}</p></div>`};
+ <p class="mute" style="margin:0">${SUB?`今のAnlas：${anlasNow().toLocaleString('ja-JP')}（${anlasSplit()}）${hasUsage()?`・Opus残量：${Math.round(opusHave())}%`:''}`:'今は残量を確認できていません。確認できないままだと、自動では止まりません。'}</p></div>`};
 /* 入れた条件は、次のマクロにも使う */
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.g;if(!k||!e.target.closest('#gdb'))return;const o=gOpt();o[k]=k==='min'?Math.max(0,Math.floor(+e.target.value||0)):e.target.value;LS.set('mguard',o)});
 function askMacro(m){
