@@ -106,7 +106,7 @@ button.done{color:var(--good);border-color:var(--good)}
 .sl .num::-webkit-inner-spin-button,.sl .num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .sl.over .num{color:var(--bad);border-color:var(--bad)}
 .sl.over input[type=range]{accent-color:var(--bad)}
-#stepsW{color:var(--bad);font-size:12.5px}
+#sizeW,#stepsW{color:var(--bad);font-size:12.5px}
 .sl input[type=range]{padding:0;min-height:34px;touch-action:pan-y}
 .q{min-height:0;width:24px;height:24px;padding:0;margin:-3px 0 -3px 6px;border-radius:50%;font-size:12px;line-height:1;color:var(--accent);position:relative;flex:0 0 auto;vertical-align:middle}
 .q::after{content:"";position:absolute;inset:-9px}
@@ -136,7 +136,7 @@ button.done{color:var(--good);border-color:var(--good)}
  </details>
  <div class="row">
   <label style="flex:1 1 100%">モデル<select id="mpick" aria-label="モデルを選ぶ"><option value="nai-diffusion-5-full">V5 Full</option><option value="nai-diffusion-5-full-medium">V5 Full Medium</option><option value="nai-diffusion-5-curated">V5 Curated</option><option value="nai-diffusion-4-5-full">V4.5 Full</option><option value="nai-diffusion-4-5-curated">V4.5 Curated</option><option value="nai-diffusion-4-full">V4 Full</option><option value="nai-diffusion-3">V3</option><option value="">その他（下に直接入力）</option></select><input id="model" autocomplete="off" spellcheck="false"></label>
-  <label>サイズ<select id="size"><option value="832x1216">832×1216（縦）</option><option value="1216x832">1216×832（横）</option><option value="1024x1024">1024×1024</option><option value="640x640">640×640（小さめ）</option><option value="704x1472">704×1472（縦長）</option><option value="custom">自分で指定</option></select></label>
+  <label>サイズ<select id="size"><optgroup label="普通"><option value="832x1216">普通・縦　832×1216</option><option value="1216x832">普通・横　1216×832</option><option value="1024x1024">普通・正方形　1024×1024</option></optgroup><optgroup label="大（Anlasを使います）"><option value="1024x1536">大・縦　1024×1536</option><option value="1536x1024">大・横　1536×1024</option><option value="1472x1472">大・正方形　1472×1472</option></optgroup><optgroup label="壁紙（Anlasを使います）"><option value="1088x1920">壁紙・縦　1088×1920</option><option value="1920x1088">壁紙・横　1920×1088</option></optgroup><optgroup label="小"><option value="512x768">小・縦　512×768</option><option value="768x512">小・横　768×512</option><option value="640x640">小・正方形　640×640</option></optgroup><optgroup label="その他"><option value="704x1472">細長い縦　704×1472</option><option value="custom">自分で指定</option></optgroup></select><span id="sizeW" role="status" hidden>このサイズは、OpusでもAnlasを使います</span></label>
  </div>
  <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
  <div class="sl"><span class="bar"><span style="flex:1">ステップ</span><input id="steps" class="num" type="number" inputmode="numeric" min="1" max="50" step="any" value="28" aria-label="ステップの数値"></span><input id="stepsR" type="range" min="1" max="50" step="1" value="28" aria-label="ステップ"><span id="stepsW" role="status" hidden>29以上は、OpusでもAnlasを使います</span></div>
@@ -967,7 +967,7 @@ function costText(s,n){
  return `消費の目安：${t?'約'+t.toLocaleString('ja-JP'):'0'} Anlas`+(n>1&&c.per?`（1枚 約${c.per}）`:'')+(c.once?`（ポーション変換 ${c.once} を含む・初回だけ）`:'')+(c.bar?'・V5のOpus残量を使います':'')+(c.known?'':'（プラン未確認。Opusの無料分は引いていません）');
 }
 let costT;
-function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
+function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
 
 /* ---------- 部分修正（Inpaint） ---------- */
 let PT=null;
@@ -1633,7 +1633,7 @@ async function runChain(list,fresh){
 const HELP={
  negative:['ネガティブ','絵に出てほしくないものを書く欄です。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
  mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラ別プロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['Medium','Fullより軽い版です。このアプリの計算式では、消費も少なめです']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
- size:['サイズ','絵の縦横の大きさです。形によって、出やすい構図も変わります。',[['縦長','1人の立ち絵や全身向き'],['横長','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['大きくすると','832×1216や1024×1024くらいの面積を超えると、OpusでもAnlasを使います。大きすぎると、体が伸びるなど崩れやすくなります']],'832×1216（縦）。もっと大きくしたいときは、気に入った絵をあとから「高解像度化」します。'],
+ size:['サイズ','絵の縦横の大きさです。名前と大きさはNovelAIの画面と同じです。形によって、出やすい構図も変わります。',[['縦','1人の立ち絵や全身向き'],['横','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['普通','いちばん使いやすい大きさ。28ステップ以下なら、Opusの無料分で作れます'],['大・壁紙','細かく描けますが、OpusでもAnlasを使います。体が伸びるなど、崩れることも増えます'],['小','細部は粗くなります。構図の下見向き']],'普通・縦（832×1216）。大きくしたいときは、普通で気に入った絵を選んでから「高解像度化」する方法もあります。'],
  steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。'],
  scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
  rescale:['プロンプトガイダンスの再調整','CFGを上げたときに、色が濃すぎたりコントラストがきつくなったりするのを抑える数値です。',[['0','補正なし'],['0.2〜0.4','色のきつさを抑えたいときの、最初の目安'],['1に近い','補正が強く、色がくすんだり、のっぺりしたりしやすい']],'0。CFGが低めなら、0のままでも困らないことが多いです。'],
@@ -1650,7 +1650,7 @@ function helpSheet(k){
 for(const k in HELP){
  const l=$('#'+k).closest('label,.sl'),b=document.createElement('button');b.type='button';b.className='q';b.dataset.help=k;b.textContent='？';b.setAttribute('aria-label',HELP[k][0]+'の説明');
  if(l.classList.contains('inline')){l.append(b);continue}
- let h=l.querySelector(':scope>span');
+ let h=l.querySelector(':scope>span:first-child');
  if(h)h.firstElementChild.append(b);
  else{h=document.createElement('span');h.append(l.firstChild,b);l.prepend(h)}
 }
