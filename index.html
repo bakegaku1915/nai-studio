@@ -48,7 +48,7 @@ summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 .st.err{color:var(--bad);white-space:pre-wrap;overflow-wrap:anywhere}
 .res{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
-.card img{width:100%;display:block;background:var(--line)}
+.card img{width:100%;display:block;background:var(--line);cursor:pointer;touch-action:manipulation}
 .card .b{display:flex;gap:4px;padding:6px;flex-wrap:wrap}
 .card .b button{flex:1;min-height:34px;padding:4px 8px;font-size:13px}
 .card .m{padding:4px 8px 0;overflow-wrap:anywhere}
@@ -1092,10 +1092,11 @@ const dims=r=>r.settings.out||[+r.settings.w||1,+r.settings.h||1],resList=()=>[.
 function showResult(rec,box,append){
  const url=URL.createObjectURL(rec.blob);
  const d=document.createElement('div');d.className='card';d._u=url;d._rec=rec;d.dataset.id=rec.id;const [W,H]=dims(rec);
- d.innerHTML=`<span class="sv"${rec.saved?'':' hidden'}>✓ 保存済み</span><img loading="lazy" style="aspect-ratio:${W}/${H}" src="${url}" alt="生成画像">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${W}×${H}</div><div class="b"><button data-a="open">開く</button><button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 済':'保存'}</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
+ d.innerHTML=`<span class="sv"${rec.saved?'':' hidden'}>✓ 保存済み</span><img loading="lazy" style="aspect-ratio:${W}/${H}" src="${url}" alt="生成画像を開く" data-a="open" role="button" tabindex="0">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${W}×${H}</div><div class="b"><button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 済':'保存'}</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
  d.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='open')openView(rec,null,()=>[...box.children].map(c=>c._rec));else if(a==='save')saveImg(rec);
   else if(a==='fav')patchRec(rec,{fav:!rec.fav})};
+ d.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.tagName==='IMG'){e.preventDefault();e.target.click()}};
  if(append)box.append(d);else box.prepend(d);
  saveShown();
 }
