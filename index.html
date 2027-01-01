@@ -267,6 +267,7 @@ button.done{color:var(--good);border-color:var(--good)}
  <div class="row"><button id="test">接続テスト（Anlas確認）</button><button id="wkUp">中継サーバーの更新</button></div>
  <h2>保存</h2>
  <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
+ <div><b>ファイル名のキャラ名</b><p class="mute" style="margin:4px 0">保存するときの名前は「キャラ名_シード値」です。目印のタグがプロンプトにあるとキャラ名が入り、なければ最初のタグが入ります。</p><div id="nlist" class="col"></div><div class="row" style="margin-top:8px"><button id="nAdd">キャラを登録</button></div><p id="nex" class="mute" style="overflow-wrap:anywhere"></p></div>
  <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
  <div class="row"><button id="pExp">プリセット・帳・マクロを書き出す</button><button id="pImp">読み込む</button></div>
  <input type="file" id="pFile" accept="application/json,.json" hidden>
@@ -1192,9 +1193,24 @@ async function upscale(rec,say){
 }
 
 /* ---------- 選んだ画像をまとめて保存 ---------- */
-const extOf=b=>/webp/.test(b.type)?'webp':/jpe?g/.test(b.type)?'jpg':'png',fileName=r=>`nai_${r.settings.seed}_${r.id}.${extOf(r.blob)}`;
+const extOf=b=>/webp/.test(b.type)?'webp':/jpe?g/.test(b.type)?'jpg':'png';
+/* 保存するときの名前：キャラ名_シード値。キャラ名は登録した目印のタグで探し、なければプロンプトの最初のタグ。
+   used を渡すと、まとめて保存するときに同じ名前へ _2, _3 … を付ける */
+let NAMES=LS.get('names',[]);
+const tagSet=s=>{const o=new Set();for(const x of[s.prompt,...(s.chars||[]).map(c=>c.prompt)])for(const w of words(x||'')){o.add(normTag(w));o.add(normTag(w.replace(/\\?\([^()]*\\?\)\s*(?=[\]}:]*$)/,'')))}return o};
+const charNames=s=>{const o=tagSet(s);return NAMES.filter(n=>{const g=words(n.tags).map(normTag).filter(Boolean);return g.length&&g.every(x=>o.has(x))}).map(n=>n.name)};
+const safeName=x=>String(x).replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').replace(/\s+/g,' ').trim().replace(/^\.+|\.+$/g,'');
+function nameBase(s){
+ const n=safeName(charNames(s).slice(0,3).join('_')),f=words(s.prompt||'').map(x=>safeName(normTag(x.split('。')[0]))).find(Boolean);
+ return`${[...(n||f||'nai')].slice(0,50).join('').trim()}_${s.seed}`;
+}
+function fileName(r,used){
+ const b=nameBase(r.settings),x='.'+extOf(r.blob);let f=b+x;
+ if(used){for(let i=2;used.has(f.toLowerCase());i++)f=`${b}_${i}${x}`;used.add(f.toLowerCase())}
+ return f;
+}
 const isIOS=()=>/iP(hone|ad|od)/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-const shareRecs=async p=>{await navigator.share({files:p.map(r=>new File([r.blob],fileName(r),{type:r.blob.type||'image/png'}))});await markSaved(p);if(!$('#p-his').hidden)renderHistory()};
+const shareRecs=async p=>{const used=new Set();await navigator.share({files:p.map(r=>new File([r.blob],fileName(r,used),{type:r.blob.type||'image/png'}))});await markSaved(p);if(!$('#p-his').hidden)renderHistory()};
 /* 保存待ちの画像：1回分に収まるなら、タップした流れのままiPhoneの保存画面を出す */
 function saveWant(rs){
  if(!(isIOS()&&navigator.canShare)||rs.length>LS.get('bulkN',50))return bulkSave(rs);
@@ -1808,7 +1824,7 @@ function drawPresets(){const names=Object.keys(getPresets());$('#presets').inner
 $('#pSave').onclick=()=>form('プリセットの保存',field('名前','n',$('#presets').value||'','text','required'),d=>{const p=getPresets();p[d.n.trim()]=collect();LS.set('presets',p);drawPresets();$('#presets').value=d.n.trim();toast('保存しました')},'保存');
 $('#pLoad').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return toast('プリセットがありません');const miss=apply(p[n],true);persistForm();toast(miss?`読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'読み込みました')};
 $('#pDel').onclick=()=>{const n=$('#presets').value,p=getPresets();if(!n||!p[n])return;if(!confirm('「'+n+'」を削除しますか'))return;delete p[n];LS.set('presets',p);drawPresets()};
-$('#pExp').onclick=()=>saveBlob(new Blob([JSON.stringify({app:'nai-studio',presets:getPresets(),lib:LIB,macros:MACROS},null,1)],{type:'application/json'}),'nai-studio-backup.json');
+$('#pExp').onclick=()=>saveBlob(new Blob([JSON.stringify({app:'nai-studio',presets:getPresets(),lib:LIB,macros:MACROS,names:NAMES},null,1)],{type:'application/json'}),'nai-studio-backup.json');
 $('#pImp').onclick=()=>$('#pFile').click();
 $('#pFile').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';if(!f)return;
@@ -1817,9 +1833,24 @@ $('#pFile').onchange=async e=>{
   if(d.presets&&typeof d.presets==='object'){LS.set('presets',{...getPresets(),...d.presets});drawPresets()}
   if(Array.isArray(d.lib)){const ids=new Set(LIB.map(i=>i.id));for(const i of d.lib)if(i&&i.id&&!ids.has(i.id)&&typeof i.text==='string')LIB.push({id:String(i.id),title:String(i.title||'無題'),kind:String(i.kind||'prompt'),text:i.text,tags:Array.isArray(i.tags)?i.tags.map(String):[],fav:!!i.fav});saveLib()}
   if(Array.isArray(d.macros)){const ids=new Set(MACROS.map(m=>m.id));for(const m of d.macros)if(m&&m.id&&!ids.has(m.id)&&Array.isArray(m.lists))MACROS.push(cleanM(m));saveM();drawM()}
+  if(Array.isArray(d.names)){const ids=new Set(NAMES.map(n=>n.id));for(const n of d.names)if(n&&n.id&&!ids.has(n.id)&&n.name&&n.tags)NAMES.push({id:String(n.id),name:String(n.name),tags:String(n.tags)});saveN()}
   toast('読み込みました');
  }catch(x){toast('このアプリのバックアップではありません')}
 };
+
+/* ---------- ファイル名に入れるキャラ名の登録 ---------- */
+function saveN(){LS.set('names',NAMES);drawN()}
+function drawN(){
+ $('#nlist').innerHTML=NAMES.map(n=>`<div class="lib bar" data-n="${esc(n.id)}"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(n.name)}</b><br><span class="mute">${esc(n.tags)}</span></span><button class="chip" data-k="edit">編集</button><button class="chip bad" data-k="del">削除</button></div>`).join('')||'<p class="mute">まだ登録がありません。</p>';
+ const s=collect();$('#nex').textContent='今のプロンプトの場合：'+nameBase({...s,seed:s.seed||'12345'})+'.png';
+}
+const nameForm=n=>form(n?'キャラの編集':'キャラを登録',field('キャラ名（ファイル名に入る文字）','name',n?n.name:'','text','required maxlength="30" placeholder="ミク"')+field('目印のタグ（複数書くと、全部あるときだけ）','tags',n?n.tags:'','text','required placeholder="hatsune miku"'),d=>{
+ const name=safeName(d.name),tags=words(d.tags).join(', ');if(!name||!tags)return toast('名前とタグを入れてください');
+ if(n){n.name=name;n.tags=tags}else NAMES.push({id:nid(),name,tags});saveN();
+},n?'変更':'登録');
+$('#nAdd').onclick=()=>nameForm();
+$('#nlist').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const n=NAMES.find(x=>x.id===b.closest('[data-n]').dataset.n);if(!n)return;
+ if(b.dataset.k==='edit')nameForm(n);else if(confirm(`「${n.name}」の登録を削除しますか？`)){NAMES=NAMES.filter(x=>x!==n);saveN()}};
 
 /* ---------- settings / tabs ---------- */
 let SUB=null,subOld=false;
@@ -1912,7 +1943,7 @@ async function usage(){try{const e=await navigator.storage.estimate();$('#usage'
 function go(t){
  for(const k of['gen','lab','batch','his','set'])$('#p-'+k).hidden=k!==t;
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
- if(t==='his')renderHistory();if(t==='set')usage();if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ();drawM()}
+ if(t==='his')renderHistory();if(t==='set'){usage();drawN()}if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ();drawM()}
  scrollTo(0,0);
 }
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
