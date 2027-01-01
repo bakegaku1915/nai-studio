@@ -1,9 +1,9 @@
 // アプリ本体だけをキャッシュする。NovelAIへの通信は一切キャッシュしない。
-const CACHE = 'nai-studio-v50';
+const CACHE = 'nai-studio-v51';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -21,7 +21,8 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   // ネットワーク優先。つながらないときだけ保存済みを使う
   e.respondWith(
-    fetch(req)
+    // no-cache：ブラウザの一時保存（GitHub Pagesは約10分）を使わず、毎回新しい版か確かめる
+    fetch(req.url, { cache: 'no-cache' })
       .then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
         return res;
