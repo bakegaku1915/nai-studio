@@ -451,6 +451,8 @@ function buildBody(s,seed,extra){
  const pr=fullPrompt(s),ng=fullNeg(s);
  const v4=/diffusion-[4-9]/.test(s.model),action=s.inpaint?'infill':s.i2i?'img2img':'generate';
  const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!preQ(s),seed,negative_prompt:ng,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ // V4・V4.5は、公式の画面と同じ版と値で送る（公式は sm・sm_dyn・uncond_scale を送らない）
+ if(/diffusion-4/.test(s.model)){delete p.sm;delete p.sm_dyn;delete p.uncond_scale;Object.assign(p,{params_version:3,autoSmea:false},s.sampler==='k_euler_ancestral'?{deliberate_euler_ancestral_bug:false,prefer_brownian:true}:{})}
  if(isEco(s.model))delete p.cfg_rescale;
  // Variety+：描き始めだけCFGを外す。V5にはない
  if(s.vplus&&/diffusion-[34]/.test(s.model))p.skip_cfg_above_sigma=(/4-5/.test(s.model)?58:19)*Math.sqrt(s.w*s.h/1011712);
@@ -846,7 +848,7 @@ function drawVibes(){
  $('#vlist').innerHTML=VIBES.map(v=>{const u=v.thumb?URL.createObjectURL(v.thumb):'';if(u)vUrls.push(u);const fixed=!v.src&&isV4($('#model').value);
   return `<div class="lib" data-v="${esc(v.id)}"><div class="vb">${u?`<img src="${u}" alt="">`:'<span class="noimg">画像なし</span>'}<label class="inline" style="flex:1;min-width:0"><input type="checkbox" data-k="on"${v.on?' checked':''}><span style="overflow-wrap:anywhere">${esc(v.name)}</span></label></div>
   <label><span class="bar"><span style="flex:1">情報抽出度</span><b data-o="ie">${ie2(v.ie)}</b></span><input type="range" min="0.01" max="1" step="0.01" value="${ie2(v.ie)}" data-k="ie"${fixed?' disabled':''} aria-label="情報抽出度"></label>
-  <label><span class="bar"><span style="flex:1">参照強度</span><b data-o="str">${ie2(v.str)}</b></span><input type="range" min="-1" max="1" step="0.01" value="${ie2(v.str)}" data-k="str" aria-label="参照強度"></label>
+  <label><span class="bar"><span style="flex:1">参照強度</span><input class="num" type="number" min="-1" max="1" step="0.01" value="${ie2(v.str)}" data-k="strN" aria-label="参照強度の数値"></span><input type="range" min="0.01" max="1" step="0.01" value="${ie2(v.str)}" data-k="str" aria-label="参照強度"></label>${v.str<0?'<p style="margin:0;color:var(--bad)">参照強度がマイナスです。参考画像と逆の特徴が強く出て、色や形が崩れることがあります。</p>':''}
   <div class="bar"${v.lost?' style="flex-wrap:wrap"':''}><span class="mute" data-o="st" style="flex:1${v.lost?' 1 100%':''}">${v.lost?'画像が読めなくなっています。'+(Object.keys(v.enc).length?'変換済みのデータは残っているので、今の設定では使えます。':'')+'同じ画像を選び直すと元に戻ります。<br>':''}${esc(vStatus(v))}</span>${v.lost?'<button class="chip" data-k="re">画像を選び直す</button>':''}<button class="chip" data-k="ren">名前</button><button class="chip" data-k="exp">保存</button><button class="chip bad" data-k="del">削除</button></div></div>`}).join('')||'<p class="mute">まだありません。「画像を追加」から参考画像を選んでください。</p>';
 }
 /* 壊れた画像だけを入れ直す。変換済みのデータ・強度・名前はそのまま */
@@ -861,7 +863,10 @@ const vOf=el=>{const d=el.closest('[data-v]');return d&&VIBES.find(v=>v.id===d.d
 let vSaveT={};
 function vSaveLater(v){clearTimeout(vSaveT[v.id]);vSaveT[v.id]=setTimeout(()=>vPut(v).catch(()=>toast('ポーションを保存できませんでした')),300)}
 $('#vlist').addEventListener('input',e=>{const k=e.target.dataset.k,v=vOf(e.target);if(!v||(k!=='ie'&&k!=='str'))return;
- v[k]=+e.target.value;const box=e.target.closest('[data-v]');box.querySelector(`[data-o="${k}"]`).textContent=ie2(v[k]);box.querySelector('[data-o="st"]').textContent=vStatus(v);vSaveLater(v);persistForm()});
+ const neg=v.str<0;v[k]=+e.target.value;if(neg&&k==='str')e.target.addEventListener('change',drawVibes,{once:true});
+ const box=e.target.closest('[data-v]');if(k==='str')box.querySelector('[data-k=strN]').value=ie2(v.str);else box.querySelector(`[data-o="${k}"]`).textContent=ie2(v[k]);box.querySelector('[data-o="st"]').textContent=vStatus(v);vSaveLater(v);persistForm()});
+$('#vlist').addEventListener('change',e=>{const v=vOf(e.target),n=e.target;if(!v||n.dataset.k!=='strN')return;
+ if(n.value!==''&&Number.isFinite(+n.value))v.str=+ie2(Math.max(-1,Math.min(1,+n.value)));if(!v.str)v.str=.01;vSaveLater(v);persistForm();drawVibes()});
 $('#vlist').addEventListener('change',e=>{const v=vOf(e.target);if(!v||e.target.dataset.k!=='on')return;v.on=e.target.checked;vSaveLater(v);persistForm();
  const on=VIBES.filter(x=>x.on).length;$('#vsum').textContent=noVibe($('#model').value)?'V5では未実装':`${on}枚使用中`+(on>4&&isV4($('#model').value)?'（5枚以上：追加Anlas）':'')});
 $('#vlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-k]'),v=b&&vOf(b);if(!v)return;const k=b.dataset.k;
