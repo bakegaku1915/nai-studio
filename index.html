@@ -131,6 +131,8 @@ button.done{color:var(--good);border-color:var(--good)}
   <label>ステップ<input id="steps" type="number" inputmode="numeric" min="1" max="50"></label>
   <label>CFG（scale）<input id="scale" type="number" inputmode="decimal" step="0.5" min="0" max="10"></label>
  </div>
+ <label><span class="bar"><span style="flex:1">プロンプトガイダンスの再調整</span><b id="rescaleV">0.00</b></span><input id="rescale" type="range" min="0" max="1" step="0.02" value="0"></label>
+ <p class="mute" style="margin:0">CFGを上げて色やコントラストがきつくなったときに上げます。0で補正なし。上げすぎると、くすむことがあります。</p>
  <div class="row">
   <label>サンプラー<select id="sampler"><option>k_euler_ancestral</option><option>k_euler</option><option>k_dpmpp_2s_ancestral</option><option>k_dpmpp_2m</option><option>k_dpmpp_sde</option><option>ddim_v3</option></select></label>
   <label>ノイズスケジュール<select id="noise"><option>karras</option><option>native</option><option>exponential</option><option>polyexponential</option></select></label>
@@ -178,7 +180,7 @@ button.done{color:var(--good);border-color:var(--good)}
   </div>
  </details>
  <details><summary>追加パラメータ（JSON）</summary>
-  <p class="mute">ここに書いた項目は、リクエストのparametersに上書きで入ります。例：{"cfg_rescale":0.2}　モデルの仕様が変わったとき用です。</p>
+  <p class="mute">ここに書いた項目は、リクエストのparametersに上書きで入ります。例：{"uncond_scale":1}　モデルの仕様が変わったとき用です。</p>
   <textarea id="extra" spellcheck="false" style="min-height:72px;font-family:ui-monospace,monospace;font-size:13px"></textarea>
  </details>
  <details><summary>プリセット</summary>
@@ -268,7 +270,7 @@ const LS={
 function syncModel(){const m=$('#model').value.trim(),o=[...$('#mpick').options].find(x=>x.value===m);$('#mpick').value=o?m:''}
 $('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
 $('#model').addEventListener('input',syncModel);
-const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
+const DEF={prompt:'',negative:'lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry',model:'nai-diffusion-4-5-full',w:832,h:1216,steps:28,scale:5,rescale:0,sampler:'k_euler_ancestral',noise_schedule:'karras',seed:'',rseed:true,count:1,quality:true,extra:''};
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const words=s=>s.split(/[,\n、]+/).map(x=>x.trim()).filter(Boolean);
 
@@ -313,7 +315,7 @@ function apiUrl(kind,path){
 class ApiError extends Error{constructor(status,text){super('HTTP '+status);this.status=status;this.text=text||''}}
 function buildBody(s,seed,extra){
  const v4=/diffusion-[4-9]/.test(s.model),action=s.inpaint?'infill':s.i2i?'img2img':'generate';
- const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:s.noise_schedule,add_original_image:false,cfg_rescale:0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
  if(action==='img2img')p.extra_noise_seed=seed;
  if(v4){
   const ch=charsOn(s),coords=!!s.coords&&ch.length>0,ctr=c=>coords?{x:c.x,y:c.y}:{x:.5,y:.5},cap=k=>ch.map(c=>({char_caption:c[k].trim(),centers:[ctr(c)]}));
@@ -369,15 +371,22 @@ function explain(e){
 function collect(){
  const sz=$('#size').value;let w,h;
  if(sz==='custom'){w=+$('#cw').value;h=+$('#ch').value}else[w,h]=sz.split('x').map(Number);
- return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid})),chars:CHARS.map(c=>({...c})),coords:$('#chpos').checked,i2i:SRC&&SRC.on?{sid:SRC.sid,str:SRC.str,noise:SRC.noise}:null};
+ return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,rescale:+$('#rescale').value||0,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid})),chars:CHARS.map(c=>({...c})),coords:$('#chpos').checked,i2i:SRC&&SRC.on?{sid:SRC.sid,str:SRC.str,noise:SRC.noise}:null};
 }
+/* 以前は追加パラメータに書いていた cfg_rescale を、スライダーの値に移す */
+function pullRescale(s){
+ try{const x=JSON.parse(s.extra||'{}');if(x&&typeof x==='object'&&'cfg_rescale'in x){const v=+x.cfg_rescale||0;delete x.cfg_rescale;return{...s,rescale:v,extra:Object.keys(x).length?JSON.stringify(x):''}}}catch(e){}
+ return s;
+}
+function setRescale(v){const r=$('#rescale');r.value=+v||0;$('#rescaleV').textContent=(+r.value).toFixed(2)}
+$('#rescale').addEventListener('input',e=>{setRescale(e.target.value);const x=$('#extra').value,n=pullRescale({extra:x}).extra;if(n!==x)$('#extra').value=n});
 function apply(s,withVibes){
  snap();
- s={...DEF,...s};$('#vnorm').checked=s.vnorm!==false;
+ s=pullRescale({...DEF,...s});$('#vnorm').checked=s.vnorm!==false;
  $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;syncModel();
  const key=s.w+'x'+s.h,opt=[...$('#size').options].find(o=>o.value===key);
  $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
- $('#steps').value=s.steps;$('#scale').value=s.scale;$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
+ $('#steps').value=s.steps;$('#scale').value=s.scale;setRescale(s.rescale);$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
  $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
  if(Array.isArray(s.chars))CHARS=s.chars.map(cleanChar);else if(withVibes)CHARS.forEach(c=>c.on=false);
  $('#chpos').checked=!!s.coords;drawChars();tokens();drawCost();
@@ -554,7 +563,7 @@ function parseMeta(t){
   m.prompt=v4(nai.v4_prompt)||s(nai.prompt||t.Description);m.negative=v4(nai.v4_negative_prompt)||s(nai.uc);
   const cc=nai.v4_prompt?.caption?.char_captions||[],cu=nai.v4_negative_prompt?.caption?.char_captions||[];
   m.chars=cc.map((c,i)=>({prompt:s(c.char_caption),uc:s(cu[i]?.char_caption),x:c.centers?.[0]?.x,y:c.centers?.[0]?.y}));m.coords=!!nai.v4_prompt?.use_coords;
-  m.seed=s(nai.seed);m.steps=s(nai.steps);m.sampler=s(nai.sampler);m.cfg=s(nai.scale);return m;
+  m.seed=s(nai.seed);m.steps=s(nai.steps);m.sampler=s(nai.sampler);m.cfg=s(nai.scale);m.rescale=+nai.cfg_rescale||0;return m;
  }
  const p=t.parameters||(/Steps:\s*\d/.test(t.Comment||'')?t.Comment:'');
  if(p&&!p.trim().startsWith('{')){
@@ -579,7 +588,7 @@ $('#impFile').onchange=async e=>{
   const cur=collect(),s={...cur,prompt:m.prompt,negative:m.negative||cur.negative,chars:(m.chars||[]).map(cleanChar),coords:!!m.coords};
   if(/^\d+$/.test(m.seed)){s.seed=m.seed;s.rseed=false}
   if(+m.steps>0)s.steps=+m.steps;
-  if(+m.cfg>0)s.scale=+m.cfg;
+  if(+m.cfg>0)s.scale=+m.cfg;if(m.rescale!==undefined)s.rescale=m.rescale;
   if([...$('#sampler').options].some(o=>o.value===m.sampler))s.sampler=m.sampler;
   if(bmp){s.w=bmp.width;s.h=bmp.height;bmp.close&&bmp.close()}
   apply(s);persistForm();toast('設定を読み込みました（シードも同じです）');
@@ -1062,7 +1071,7 @@ async function makeThumb(blob){
 }
 async function keepRec(blob,s,seed,label){
  const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
-  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.grp?{grp:s.grp}:{})}};
+  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.grp?{grp:s.grp}:{})}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
@@ -1246,7 +1255,7 @@ function shareCard(rec){
   const blocks=[];
   if(d.p&&m.prompt)blocks.push(['PROMPT',m.prompt,14,'#e8ecf4']);
   if(d.n&&m.negative)blocks.push(['NEGATIVE',m.negative,6,'#9aa5ba']);
-  if(d.s)blocks.push(['SETTINGS',[m.model,m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,m.sampler,'seed '+m.seed].join('   '),3,'#9aa5ba']);
+  if(d.s)blocks.push(['SETTINGS',[m.model,m.w+'x'+m.h,'steps '+m.steps,'scale '+m.scale,...(m.rescale?['rescale '+m.rescale]:[]),m.sampler,'seed '+m.seed].join('   '),3,'#9aa5ba']);
   for(const bl of blocks)bl.push(wrapText(mc,bl[1],iw,bl[2]));
   const H=P+ih+28+blocks.reduce((a,bl)=>a+34+bl[4].length*38+22,0)+P-(blocks.length?0:28);
   const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
@@ -1274,7 +1283,7 @@ function openView(rec,after,list){
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラ別プロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">${i+1}人目</p><pre>${esc(c.prompt)}${c.uc?'\n\n出さない：'+esc(c.uc):''}</pre>`).join('')}`:''}
- <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(s.model)}・${W}×${H}・steps ${s.steps}・scale ${s.scale}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
+ <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(s.model)}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(s.sampler)}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -1672,7 +1681,7 @@ $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
  all.sort((a,b)=>b.createdAt-a.createdAt);
- const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${r.settings.model}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  sampler: ${r.settings.sampler}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
+ const txt=all.map(r=>[`# ${new Date(r.createdAt).toLocaleString('ja-JP')}${r.label?'  '+r.label:''}`,'prompt: '+r.settings.prompt,'negative: '+r.settings.negative,`model: ${r.settings.model}  size: ${r.settings.w}x${r.settings.h}  steps: ${r.settings.steps}  scale: ${r.settings.scale}  rescale: ${r.settings.rescale||0}  sampler: ${r.settings.sampler}  seed: ${r.settings.seed}`].join('\n')).join('\n\n---\n\n');
  saveBlob(new Blob([txt],{type:'text/plain'}),'nai-prompts.txt');
 };
 async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
