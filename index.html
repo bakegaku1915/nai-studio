@@ -127,6 +127,14 @@ button.done{color:var(--good);border-color:var(--good)}
 .hp{margin:0}.hp dt{font-weight:700;margin-top:10px;overflow-wrap:anywhere}.hp dd{margin:2px 0 0}
 .now{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
 .tip{border-left:3px solid var(--accent);padding-left:10px}
+.tmx{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-variant-numeric:tabular-nums;font-size:12px;text-align:center}
+.tmx th{font-weight:400;color:var(--mute);padding:2px 0;white-space:nowrap}.tmx td{height:28px;padding:0;border-radius:4px;background:color-mix(in srgb,var(--accent) var(--p,0%),var(--panel));cursor:pointer}
+.tmx td.no{background:none;color:var(--mute);cursor:default}.tmx td.few{color:var(--mute);background:var(--panel);outline:1px dashed var(--line);outline-offset:-1px}.tmx td.sel{outline:2px solid var(--fg);outline-offset:-2px}
+.tmx .all{border-left:4px solid transparent;background-clip:padding-box;font-weight:700}
+#tmd{position:sticky;top:-16px;z-index:1;background:var(--bg);padding:8px 0;min-height:40px;font-size:13px}
+.tmk{display:inline-block;width:72px;height:10px;border-radius:4px;vertical-align:middle;background:linear-gradient(to right,color-mix(in srgb,var(--accent) 5%,var(--panel)),color-mix(in srgb,var(--accent) 45%,var(--panel)))}
+.tmr{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tmr ol{margin:0;padding-left:20px}
+.tml>div{padding:6px 0;border-bottom:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
 </style>
 </head>
 <body class="gentab">
@@ -255,7 +263,7 @@ button.done{color:var(--good);border-color:var(--good)}
 </section>
 
 <section id="p-his" hidden>
- <div class="row"><input id="hq" type="search" placeholder="プロンプトで検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button></div>
+ <div class="row"><input id="hq" type="search" placeholder="プロンプトで検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
  <button id="hwant" class="pri" style="width:100%;margin-top:8px" hidden></button>
  <div class="row" id="hbar" hidden><button id="hdel" class="bad">削除</button><button id="hsave" class="pri">端末に保存</button><button id="hfv">♥にする</button><button id="hsv">保存済みの印</button><button id="hall">すべて選ぶ</button></div>
  <div class="row" id="htags" style="margin-top:8px;gap:6px"></div>
@@ -460,15 +468,17 @@ async function extractImages(buf){
  return out;
 }
 /* 生成時間：最後に成功した1回の、送ってから画像を受け取り終わるまで（ミリ秒）。やり直しの待ち時間は入れない */
-let genMs=0;
+let genMs=0,genT=null,genLogged=null;
+const genGo=()=>({at:Date.now(),hid:document.hidden,n:hidN});
+const genEnd=g=>{genMs=Date.now()-g.at;genT={at:g.at,hid:g.hid||document.hidden||hidN!==g.n}};
 const secT=ms=>{const s=ms/1000;return s<59.95?s.toFixed(1)+'秒':`${Math.floor(Math.round(s)/60)}分${Math.round(s)%60}秒`};
 async function requestImage(s,seed,extra,token,signal){
  const body=JSON.stringify(buildBody(s,seed,extra));
  for(let t=0;;t++){
-  const t0=Date.now(),r=await fetch(apiUrl('image','/ai/generate-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body,signal});
+  const t0=genGo(),r=await fetch(apiUrl('image','/ai/generate-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body,signal});
   if(r.status===429&&t<3){await sleep(3000*(t+1));continue}
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  const buf=await r.arrayBuffer();genMs=Date.now()-t0;
+  const buf=await r.arrayBuffer();genEnd(t0);
   return extractImages(buf);
  }
 }
@@ -1206,9 +1216,9 @@ async function upscale(rec,say){
  try{
   const fd=new FormData();fd.append('image',new Blob([png],{type:'image/png'}),'blob');
   fd.append('request',new Blob([JSON.stringify({image:'image',model:'nai-diffusion-5-full',declared_blur_sigma:0})],{type:'application/json'}),'blob');
-  const t0=Date.now(),r=await fetch(apiUrl('image','/ai/upscale'),{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd,signal:ctl.signal});
+  const t0=genGo(),r=await fetch(apiUrl('image','/ai/upscale'),{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd,signal:ctl.signal});
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  const buf=await r.arrayBuffer();genMs=Date.now()-t0;
+  const buf=await r.arrayBuffer();genEnd(t0);
   const [b]=await extractImages(buf),o=await createImageBitmap(b),out=[o.width,o.height];o.close&&o.close();
   const nr=await keepRec(b,{...rec.settings,up:true,out,chars:(rec.settings.chars||[]).map(c=>({...c,on:true}))},rec.settings.seed,'高解像度化',genMs);showResult(nr,$('#res'),false);
   setBusy(false);loadAnlas().catch(()=>{});openView(nr,null,resList);toast(`${out[0]}×${out[1]} になりました`);
@@ -1329,6 +1339,7 @@ async function keepRec(blob,s,seed,label,ms){
  const eco=isEco(s.model);s=eff(s);
  const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',...(ms>0?{ms}:{}),
   settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,qp:s.qp||'none',ucp:s.ucp||'none',vplus:!!s.vplus&&/diffusion-[34]/.test(s.model),tbg:!!s.tbg&&/diffusion-5/.test(s.model),...(eco?{eco:true}:{}),seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.tool?{tool:s.tool}:{}),...(s.enh?{enh:s.enh}:{}),...(s.grp?{grp:s.grp}:{})}};
+ if(ms>0&&genT&&genLogged!==genT){genLogged=genT;logPut(logOf(rec,genT.at,genT.hid)).catch(()=>{})}
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
@@ -1590,6 +1601,79 @@ v.addEventListener('touchstart',e=>{t0=e.touches.length===1&&e.target.tagName===
 v.addEventListener('touchmove',e=>{if(e.touches.length>1)t0=null},{passive:true});
 v.addEventListener('touchend',e=>{if(!t0)return;const c=e.changedTouches[0],dx=c.clientX-t0[0],dy=c.clientY-t0[1];t0=null;if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy))viewMove(dx<0?1:-1)},{passive:true});
 document.addEventListener('keydown',e=>{if($('#view').hidden||!$('#show').hidden||!$('#paint').hidden||!$('#sheet').hidden)return;if(e.key==='ArrowRight')viewMove(1);else if(e.key==='ArrowLeft')viewMove(-1)})}
+
+/* ---------- 生成時間の記録と統計 ----------
+   画像とは別のデータベースに1回ずつ残す（画像を消しても、古い履歴が整理されても残る）。at は生成を始めた時刻 */
+let ldb=null;
+const logTx=async(mode,fn)=>{ldb=ldb||await new Promise((res,rej)=>{const r=indexedDB.open('nai-studio-time',1);r.onupgradeneeded=()=>r.result.createObjectStore('log',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+ return new Promise((res,rej)=>{const t=ldb.transaction('log',mode),q=fn(t.objectStore('log'));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})};
+const logPut=x=>logTx('readwrite',s=>s.put(x)),logAll=()=>logTx('readonly',s=>s.getAll());
+function logOf(rec,at,hid){
+ const s=rec.settings,kind=s.tool?toolJp(s.tool.split(':')[0]):s.mood?'表情差分':rec.label==='高解像度化'?'高解像度化':s.inpaint?'部分修正':s.enh?'Enhance':s.i2i?'画像から生成':'生成';
+ return{id:rec.id,at,ms:rec.ms,kind,model:s.model,w:+s.w,h:+s.h,steps:+s.steps,sampler:s.sampler,seed:s.seed,...(hid?{hid:true}:{})};
+}
+/* 記録を始める前に時間だけ付いていた画像を、1度だけ取り込む */
+(async()=>{if(LS.get('tlog0',false))return;try{for(const r of await dbAll())if(r.ms>0&&!(await logTx('readonly',s=>s.get(r.id))))await logPut(logOf(r,r.createdAt-r.ms,false));LS.set('tlog0',true)}catch(e){}})();
+const WD=['月','火','水','木','金','土','日'],wdOf=d=>(d.getDay()+6)%7;
+const isTool=x=>!['生成','画像から生成','部分修正','Enhance'].includes(x.kind);
+const tmKey=x=>isTool(x)?[x.kind,x.w,x.h].join('|'):[x.kind,x.model,x.w,x.h,x.steps,x.sampler].join('|');
+const tmName=x=>(x.kind==='生成'?'':x.kind+'・')+(isTool(x)?`${x.w}×${x.h}`:`${mdlName(x.model)}・${x.w}×${x.h}・${x.steps}ステップ・${smpName(x.sampler)}`);
+const med=a=>{const b=[...a].sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+const TMIN=3;   // これより少ない枠は色を付けず、順位にも入れない
+async function timeSheet(){
+ let all=[];try{all=await logAll()}catch(e){return toast('生成時間の記録を読み込めませんでした')}
+ all.sort((a,b)=>b.at-a.at);
+ if(!all.length){sheet('<h2 style="margin-top:0">生成時間の統計</h2><p>まだ記録がありません。画像を生成すると、始めた時刻とかかった時間がここにたまります。</p>');return}
+ const o={days:0,hid:false,key:'',...LS.get('tmopt',{})},G=new Map();
+ for(const x of all){const k=tmKey(x),g=G.get(k);if(g)g.n++;else G.set(k,{n:1,x})}
+ const gs=[...G].sort((a,b)=>b[1].n-a[1].n);if(o.key!=='*'&&!G.has(o.key))o.key=gs[0][0];
+ const nh=all.filter(x=>x.hid).length;
+ const el=sheet(`<h2 style="margin-top:0">生成時間の統計</h2><div class="col">
+ <label>条件<select id="tmk">${gs.map(([k,g])=>`<option value="${esc(k)}"${k===o.key?' selected':''}>${esc(tmName(g.x))}（${g.n}回）</option>`).join('')}<option value="*"${o.key==='*'?' selected':''}>すべて混ぜる（${all.length}回）</option></select></label>
+ <label>期間<select id="tmp">${[[0,'全期間'],[30,'最近30日'],[90,'最近90日']].map(([v,l])=>`<option value="${v}"${v===o.days?' selected':''}>${l}</option>`).join('')}</select></label>
+ ${nh?`<label class="inline"><input type="checkbox" id="tmh"${o.hid?' checked':''}>ほかのアプリを見ていた間の生成も含める（${nh}回・長めに出ることがあります）</label>`:''}</div>
+ <div id="tmb"></div><h2>生成時刻の記録</h2><div id="tml" class="tml"></div><div class="row" style="margin-top:8px"><button id="tmm">もっと見る</button><button id="tmc">すべてCSVで保存</button><button id="tmx" class="bad">記録を消す</button></div>`);
+ let shown=20,C=new Map(),S=[];
+ const cell=(d,h)=>C.get(d+'-'+h)||[],ex=(d,h)=>(d<0?'全曜日':WD[d]+'曜')+(h<0?'・全時間':`・${h}時台`);
+ const draw=()=>{
+  const from=o.days?Date.now()-o.days*864e5:0;
+  S=all.filter(x=>(o.key==='*'||tmKey(x)===o.key)&&x.at>=from&&(o.hid||!x.hid));C=new Map();
+  for(const x of S){const D=new Date(x.at),d=wdOf(D),h=D.getHours();for(const k of[d+'-'+h,'-1-'+h,d+'--1','-1--1']){if(!C.has(k))C.set(k,[]);C.get(k).push(x.ms)}}
+  const B=el.querySelector('#tmb');
+  if(!S.length)B.innerHTML='<p class="mute">この条件の記録はありません。</p>';
+  else{
+   const ok=[];for(let d=0;d<7;d++)for(let h=0;h<24;h++){const a=cell(d,h);if(a.length>=TMIN)ok.push({d,h,m:med(a),n:a.length})}
+   const ms=[...C.values()].filter(a=>a.length>=TMIN).map(med),lo=Math.min(...ms),hi=Math.max(...ms);
+   const td=(d,h)=>{const a=cell(d,h),c=d<0?' all':'';if(!a.length)return`<td class="no${c}">·</td>`;const m=med(a),s=m/1000,v=s<99.95?s.toFixed(1):Math.round(s);
+    return`<td data-k="${d},${h}" class="${a.length<TMIN?'few':''}${c}" style="--p:${a.length<TMIN?0:hi>lo?Math.round(5+40*(m-lo)/(hi-lo)):20}%">${v}</td>`};
+   ok.sort((a,b)=>a.m-b.m);const k=Math.min(3,ok.length>>1),li=a=>a.map(x=>`<li>${WD[x.d]}曜 ${x.h}時台<br><b>${secT(x.m)}</b> <span class="mute">${x.n}回</span></li>`).join('');
+   const T=cell(-1,-1);
+   B.innerHTML=`<p>全体の中央値 <b>${secT(med(T))}</b> <span class="mute">${T.length}回・最短 ${secT(Math.min(...T))}・最長 ${secT(Math.max(...T))}</span></p>
+   ${k?`<div class="tmr"><div><b>短い時間帯</b><ol>${li(ok.slice(0,k))}</ol></div><div><b>長い時間帯</b><ol>${li(ok.slice(-k).reverse())}</ol></div></div>`:`<p class="mute">${TMIN}回以上の記録がある曜日・時間帯が2つ以上になると、短い・長い時間帯の順位が出ます。</p>`}
+   <h2>曜日と時間帯ごとの中央値（秒）</h2><p class="mute" style="margin:0">短い <span class="tmk"></span> 長い　点線は${TMIN}回未満（参考）</p>
+   <div id="tmd" class="mute" role="status">数字をタップすると、回数と最短・最長が出ます。</div>
+   <table class="tmx"><thead><tr><th></th>${WD.map(w=>`<th scope="col">${w}</th>`).join('')}<th scope="col">全曜日</th></tr></thead><tbody>${[-1,...Array(24).keys()].map(h=>`<tr><th scope="row">${h<0?'全時間':h+'時'}</th>${[0,1,2,3,4,5,6,-1].map(d=>td(d,h)).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+  const f=S.slice(0,shown);
+  el.querySelector('#tml').innerHTML=f.map(x=>`<div>${new Date(x.at).toLocaleString('ja-JP',{year:'numeric',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'})}　<b>${secT(x.ms)}</b>${o.key==='*'?`<br><span class="mute">${esc(tmName(x))}</span>`:''}</div>`).join('');
+  el.querySelector('#tmm').hidden=S.length<=shown;
+ };
+ const set=()=>{LS.set('tmopt',o);shown=20;draw()};
+ el.querySelector('#tmk').onchange=e=>{o.key=e.target.value;set()};
+ el.querySelector('#tmp').onchange=e=>{o.days=+e.target.value;set()};
+ if(nh)el.querySelector('#tmh').onchange=e=>{o.hid=e.target.checked;set()};
+ el.querySelector('#tmb').onclick=e=>{const c=e.target.closest('[data-k]');if(!c)return;const[d,h]=c.dataset.k.split(',').map(Number),a=cell(d,h);
+  el.querySelectorAll('.tmx .sel').forEach(x=>x.classList.remove('sel'));c.classList.add('sel');
+  const m=el.querySelector('#tmd');m.classList.remove('mute');m.innerHTML=`<b>${ex(d,h)}　${secT(med(a))}</b>（${a.length}回・最短 ${secT(Math.min(...a))}・最長 ${secT(Math.max(...a))}）`};
+ el.querySelector('#tmm').onclick=()=>{shown+=100;draw()};
+ el.querySelector('#tmc').onclick=()=>{
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',p=n=>String(n).padStart(2,'0');
+  const rows=all.map(x=>{const D=new Date(x.at);return[`${D.getFullYear()}-${p(D.getMonth()+1)}-${p(D.getDate())} ${p(D.getHours())}:${p(D.getMinutes())}:${p(D.getSeconds())}`,WD[wdOf(D)],D.getHours(),(x.ms/1000).toFixed(1),x.kind,mdlName(x.model),x.w,x.h,x.steps,smpName(x.sampler),x.seed,x.hid?'はい':''].map(q).join(',')});
+  saveBlob(new Blob(['\ufeff'+['開始時刻,曜日,時,秒,種類,モデル,幅,高さ,ステップ,サンプラー,シード,ほかのアプリを表示',...rows].join('\r\n')],{type:'text/csv'}),'nai-studio-time.csv')};
+ el.querySelector('#tmx').onclick=async()=>{if(!confirm('生成時間の記録をすべて消します。画像は消えません。元に戻せません。'))return;try{await logTx('readwrite',s=>s.clear());closeSheet();toast('記録を消しました')}catch(e){toast('消せませんでした')}};
+ draw();
+}
+$('#htime').onclick=timeSheet;
 
 /* ---------- history ---------- */
 let WANT=[],hisUrls=[],hfav=false,huns=false,hsel=null,hList=[];
@@ -2060,7 +2144,7 @@ $('#test').onclick=async()=>{
 for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListener('change',()=>{LS.set(key,$('#'+id).value.trim());if(id==='token')loadAnlas().catch(()=>{})});
 $('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
 $('#defneg').addEventListener('change',()=>LS.set('defneg',$('#defneg').value));
-$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。'))return;await dbClear().catch(()=>{});for(const b of BOXES)[...$('#'+b).children].forEach(dropCard);toast('削除しました');renderHistory()};
+$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。\n生成時間の記録は残ります。'))return;await dbClear().catch(()=>{});for(const b of BOXES)[...$('#'+b).children].forEach(dropCard);toast('削除しました');renderHistory()};
 $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
@@ -2121,10 +2205,10 @@ const vSay=(m,e)=>{const x=$('#vst');if(x)stFn(x)(m,e)};
 async function requestTool(body,token,signal,all){
  const b=JSON.stringify(body);
  for(let t=0;;t++){
-  const t0=Date.now(),r=await fetch(apiUrl('image','/ai/augment-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:b,signal});
+  const t0=genGo(),r=await fetch(apiUrl('image','/ai/augment-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:b,signal});
   if(r.status===429&&t<3){await sleep(3000*(t+1));continue}
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
-  const buf=await r.arrayBuffer();genMs=Date.now()-t0;const im=await extractImages(buf);return all?im:im[0];
+  const buf=await r.arrayBuffer();genEnd(t0);const im=await extractImages(buf);return all?im:im[0];
  }
 }
 async function moodSheet(rec){
