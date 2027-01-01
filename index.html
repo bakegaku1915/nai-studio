@@ -101,6 +101,11 @@ button.done{color:var(--good);border-color:var(--good)}
 #view #vgrp img{width:64px;height:84px;object-fit:cover;border-radius:5px;margin:0}
 .vnav{display:flex;align-items:center;justify-content:center;gap:16px;max-width:640px;margin:0 auto 10px}
 [hidden]{display:none!important}
+.q{min-height:0;width:24px;height:24px;padding:0;margin:-3px 0 -3px 6px;border-radius:50%;font-size:12px;line-height:1;color:var(--accent);position:relative;flex:0 0 auto;vertical-align:middle}
+.q::after{content:"";position:absolute;inset:-9px}
+.hp{margin:0}.hp dt{font-weight:700;margin-top:10px;overflow-wrap:anywhere}.hp dd{margin:2px 0 0}
+.now{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
+.tip{border-left:3px solid var(--accent);padding-left:10px}
 </style>
 </head>
 <body>
@@ -132,7 +137,6 @@ button.done{color:var(--good);border-color:var(--good)}
   <label>CFG（scale）<input id="scale" type="number" inputmode="decimal" step="0.5" min="0" max="10"></label>
  </div>
  <label><span class="bar"><span style="flex:1">プロンプトガイダンスの再調整</span><b id="rescaleV">0.00</b></span><input id="rescale" type="range" min="0" max="1" step="0.02" value="0"></label>
- <p class="mute" style="margin:0">CFGを上げて色やコントラストがきつくなったときに上げます。0で補正なし。上げすぎると、くすむことがあります。</p>
  <div class="row">
   <label>サンプラー<select id="sampler"><option>k_euler_ancestral</option><option>k_euler</option><option>k_dpmpp_2s_ancestral</option><option>k_dpmpp_2m</option><option>k_dpmpp_sde</option><option>ddim_v3</option></select></label>
   <label>ノイズスケジュール<select id="noise"><option>karras</option><option>native</option><option>exponential</option><option>polyexponential</option></select></label>
@@ -1604,6 +1608,34 @@ async function runChain(list,fresh){
  if(!chainLeft().length){CHAIN=null;saveChain()}
  drawM();
 }
+/* ---------- 項目の説明（「？」） ---------- */
+// [項目名, ひとことで, [[値, 説明]…], 迷ったら]
+const HELP={
+ negative:['ネガティブ','絵に出てほしくないものを書く欄です。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
+ mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラ別プロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['Medium','Fullより軽い版です。このアプリの計算式では、消費も少なめです']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
+ size:['サイズ','絵の縦横の大きさです。形によって、出やすい構図も変わります。',[['縦長','1人の立ち絵や全身向き'],['横長','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['大きくすると','832×1216や1024×1024くらいの面積を超えると、OpusでもAnlasを使います。大きすぎると、体が伸びるなど崩れやすくなります']],'832×1216（縦）。もっと大きくしたいときは、気に入った絵をあとから「高解像度化」します。'],
+ steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。'],
+ scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
+ rescale:['プロンプトガイダンスの再調整','CFGを上げたときに、色が濃すぎたりコントラストがきつくなったりするのを抑える数値です。',[['0','補正なし'],['0.2〜0.4','色のきつさを抑えたいときの、最初の目安'],['1に近い','補正が強く、色がくすんだり、のっぺりしたりしやすい']],'0。CFGが低めなら、0のままでも困らないことが多いです。'],
+ sampler:['サンプラー','ノイズを消して絵にしていく「手順」の違いです。上手い下手というより、仕上がりのクセが変わります。',[['k_euler_ancestral','定番。途中で少しノイズを足しながら描くので、変化に富んだ絵になります。ステップ数を変えると構図も変わりやすい'],['k_euler','素直で安定。柔らかめの仕上がり。ステップ数を変えても構図が変わりにくい'],['k_dpmpp_2m','くっきりめで安定。少ないステップでもまとまりやすい'],['k_dpmpp_2s_ancestral','細部を描き込みやすい。途中でノイズを足すので、変化も出ます'],['k_dpmpp_sde','描き込みが濃く、質感が出やすい。途中でノイズを足します'],['ddim_v3','V3用の古い方式。V4以降では選ばないでください']],'k_euler_ancestral。NovelAI公式は、これとDPM++ 2M（k_dpmpp_2m）をすすめています。'],
+ noise:['ノイズスケジュール','ノイズを「どの段階で、どれくらい」減らすかの配分です。サンプラーほど大きな違いは出ません。',[['karras','定番。終盤の仕上げに細かく時間をかけるので、細部が整いやすい'],['exponential','ノイズを一定の割合で減らします。なめらかな仕上がりになりやすい'],['polyexponential','exponentialに近い配分です。違いはわずかです'],['native','モデル本来の配分。古いモデル向けで、新しいモデルではエラーになることがあります']],'karras。ほかを試すのは、絵の細部に不満があるときだけで十分です。'],
+ seed:['シード','絵の出発点になるノイズの番号です。',[['同じ番号','ほかの設定も同じなら、ほぼ同じ絵になります。プロンプトを少しだけ変えて比べたいときに便利です'],['違う番号','同じプロンプトでも、構図やポーズが変わります'],['「毎回ランダム」をオン','ここに入れた番号は使わず、毎回違う絵になります']],'普段はランダム。気に入った絵を少し直したいときだけ、その絵のシードに固定します。'],
+ quality:['画質タグの自動追加','きれいに仕上げるためのタグ（best qualityなど）を、NovelAIが自動で足します。',[['オン','手軽に仕上がりが安定します。絵柄は少し「きれいめ」に寄ります'],['オフ','自分で書いたタグだけで描きます。画風にこだわるとき向き']],'オン。自分で画質タグを書いているなら、重複するのでオフでもかまいません。']
+};
+function helpSheet(k){
+ const[t,lead,rows,tip]=HELP[k],c=$('#'+k),cur=k==='sampler'||k==='noise'?c.value:'';
+ const el=sheet(`<h2 style="margin-top:0">${t}</h2><p>${lead}</p><dl class="hp">${rows.map(([a,b])=>`<dt>${a}${a===cur?' <span class="now">今の設定</span>':''}</dt><dd>${b}</dd>`).join('')}</dl><p class="tip"><b>迷ったら：</b>${tip}</p><p class="mute" style="margin:14px 0 6px">ほかの項目</p><div class="row" style="gap:6px">${Object.keys(HELP).filter(x=>x!==k).map(x=>`<button class="chip" data-help="${x}">${HELP[x][0]}</button>`).join('')}</div>`);
+ el.scrollTop=0;el.parentElement.scrollTop=0;
+}
+for(const k in HELP){
+ const l=$('#'+k).closest('label'),b=document.createElement('button');b.type='button';b.className='q';b.dataset.help=k;b.textContent='？';b.setAttribute('aria-label',HELP[k][0]+'の説明');
+ if(l.classList.contains('inline')){l.append(b);continue}
+ let h=l.querySelector(':scope>span');
+ if(h)h.firstElementChild.append(b);
+ else{h=document.createElement('span');h.append(l.firstChild,b);l.prepend(h)}
+}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-help]');if(b){e.preventDefault();helpSheet(b.dataset.help)}});
+
 /* ---------- presets ---------- */
 const getPresets=()=>LS.get('presets',{});
 function drawPresets(){const names=Object.keys(getPresets());$('#presets').innerHTML=names.map(n=>`<option>${esc(n)}</option>`).join('')||'<option value="">（まだありません）</option>'}
