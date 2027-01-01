@@ -411,20 +411,30 @@ const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexed
 /* iPhoneは裏に回すと保存場所との接続を切ることがある。そのときは1回だけつなぎ直す */
 const tx=async(mode,fn,store='gen')=>{try{return await tx1(mode,fn,store)}catch(e){if(!e||!/InvalidState|Unknown|Abort/.test(e.name||''))throw e;try{db&&db.close()}catch(x){}db=null;return tx1(mode,fn,store)}};
 const tx1=async(mode,fn,store)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
-const dbAll=()=>tx('readonly',s=>s.getAll());
+/* 小さな別の保存場所。接続が切れていたら1回だけつなぎ直す */
+function sideDb(name,store){
+ let c=null;
+ const open=()=>new Promise((res,rej)=>{const r=indexedDB.open(name,1);r.onupgradeneeded=()=>r.result.createObjectStore(store,{keyPath:'id'});r.onsuccess=()=>{const me=c=r.result;me.onclose=()=>{if(c===me)c=null};res(me)};r.onerror=()=>rej(r.error)});
+ const run=async(mode,fn)=>{const d=c||await open();return new Promise((res,rej)=>{const t=d.transaction(store,mode),q=fn(t.objectStore(store));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})};
+ return async(mode,fn)=>{try{return await run(mode,fn)}catch(e){if(!e||!/InvalidState|Unknown|Abort/.test(e.name||''))throw e;try{c&&c.close()}catch(x){}c=null;return run(mode,fn)}};
+}
+/* ♥・保存済み・保存待ちの印は、画像とは別に置く。画像ごと保存し直すと、iPhoneで画像が壊れることがあるため（WebKit 235687）。
+   印が読めないときは dbAll ごと失敗させる（♥なしと誤解して、古い画像の整理で消さないため） */
+const markTx=sideDb('nai-studio-marks','mark');
+const dbAll=async()=>{const all=await tx('readonly',s=>s.getAll()),m=new Map((await markTx('readonly',s=>s.getAll())).map(x=>[x.id,x]));for(const r of all){const x=m.get(r.id);if(x)Object.assign(r,x)}return all};
 const dbPut=r=>tx('readwrite',s=>s.put(r));
 /* 1項目だけ書き換える（古い写しで♥や保存済みを上書きしない）。画面の印も合わせて直す */
 async function patchRec(rec,ch){
  Object.assign(rec,ch);
  for(const b of BOXES)for(const c of $('#'+b).children)if(c._rec&&c._rec.id===rec.id){Object.assign(c._rec,ch);cardMarks(c)}
  hList.forEach((h,i)=>{if(h.id===rec.id){Object.assign(h,ch);const b=$('#hgrid').querySelector(`[data-i="${i}"]`);if(b)gridMarks(b,h)}});
- try{const d=await idb();await new Promise((res,rej)=>{const t=d.transaction('gen','readwrite'),o=t.objectStore('gen'),g=o.get(rec.id);g.onsuccess=()=>{if(g.result)o.put(Object.assign(g.result,ch))};t.oncomplete=res;t.onerror=t.onabort=()=>rej(t.error)})}catch(e){}
+ try{await markTx('readwrite',o=>{const g=o.get(rec.id);g.onsuccess=()=>o.put(Object.assign(g.result||{id:rec.id},ch))})}catch(e){toast('♥や保存済みの印を保存できませんでした')}
 }
 const markSaved=rs=>Promise.all(rs.filter(r=>!r.saved||r.want).map(r=>patchRec(r,{saved:true,want:false})));
 function cardMarks(c){const r=c._rec,f=c.querySelector('[data-a=fav]'),b=c.querySelector('[data-a=save]');f.textContent=r.fav?'♥':'♡';b.textContent=r.saved?'✓ 済':'保存';b.classList.toggle('done',!!r.saved);c.querySelector('.sv').hidden=!r.saved}
 function gridMarks(b,r){b.querySelectorAll('.fav,.sv').forEach(x=>x.remove());b.insertAdjacentHTML('beforeend',(r.fav?'<span class="fav">♥</span>':'')+(r.saved?'<span class="sv" aria-label="保存済み">✓</span>':''))}
-const dbDel=id=>tx('readwrite',s=>s.delete(id));
-const dbClear=()=>tx('readwrite',s=>s.clear());
+const dbDel=async id=>{await tx('readwrite',s=>s.delete(id));await markTx('readwrite',s=>s.delete(id)).catch(()=>{})};
+const dbClear=async()=>{await tx('readwrite',s=>s.clear());await markTx('readwrite',s=>s.clear()).catch(()=>{})};
 
 /* ---------- API ---------- */
 function apiUrl(kind,path){
@@ -1641,9 +1651,7 @@ document.addEventListener('keydown',e=>{if($('#view').hidden||!$('#show').hidden
 
 /* ---------- 生成時間の記録と統計 ----------
    画像とは別のデータベースに1回ずつ残す（画像を消しても、古い履歴が整理されても残る）。at は生成を始めた時刻 */
-let ldb=null;
-const logTx=async(mode,fn)=>{ldb=ldb||await new Promise((res,rej)=>{const r=indexedDB.open('nai-studio-time',1);r.onupgradeneeded=()=>r.result.createObjectStore('log',{keyPath:'id'});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
- return new Promise((res,rej)=>{const t=ldb.transaction('log',mode),q=fn(t.objectStore('log'));t.oncomplete=()=>res(q&&q.result);t.onerror=t.onabort=()=>rej(t.error)})};
+const logTx=sideDb('nai-studio-time','log');
 const logPut=x=>logTx('readwrite',s=>s.put(x)),logAll=()=>logTx('readonly',s=>s.getAll());
 function logOf(rec,at,hid){
  const s=rec.settings,kind=s.tool?toolJp(s.tool.split(':')[0]):s.mood?'表情差分':rec.label==='高解像度化'?'高解像度化':s.inpaint?'部分修正':s.enh?'Enhance':s.i2i?'画像から生成':'生成';
@@ -1716,7 +1724,7 @@ $('#htime').onclick=timeSheet;
 let WANT=[],hisUrls=[],hfav=false,huns=false,hsel=null,hList=[];
 async function renderHistory(){
  hisUrls.forEach(URL.revokeObjectURL);hisUrls=[];
- let all=[];try{all=await dbAll()}catch(e){}
+ let all=[];try{all=await dbAll()}catch(e){toast('履歴を読み込めませんでした。アプリを閉じて開き直してください')}
  WANT=all.filter(r=>r.want);$('#hwant').hidden=!WANT.length;$('#hwant').textContent=`保存待ちの${WANT.length}枚を写真に保存`;
  const cnt=new Map;
  for(const r of all)for(const t of new Set(words(r.settings.prompt).map(normTag).filter(Boolean)))cnt.set(t,(cnt.get(t)||0)+1);
