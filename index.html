@@ -275,6 +275,9 @@ button.done{color:var(--good);border-color:var(--good)}
  <p class="mute" style="margin:0">生成中だけ、聞こえない音を流して止まりにくくします。再生中の音楽が止まることがあります。端末によっては止まりますが、アプリに戻ると続きから再開します。</p>
  <div class="row"><label>完了の通知音<select id="chm"><option value="all">いつも鳴らす</option><option value="many">2枚以上のときだけ</option><option value="off">鳴らさない</option></select></label></div>
  <div class="row"><button class="chip" id="chOk">完了の音を試す</button><button class="chip" id="chNg">エラーの音を試す</button></div>
+ <label>完了やエラーの通知<select id="ntm"><option value="off">通知しない</option><option value="hidden">ほかのアプリを見ているときだけ</option><option value="all">いつも通知する</option></select></label>
+ <div class="row"><button class="chip" id="ntTry">通知を試す</button></div>
+ <p id="ntS" class="mute" style="margin:0" role="status"></p>
  <h2>保存</h2>
  <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
  <div><b>ファイル名のキャラ名</b><p class="mute" style="margin:4px 0">保存するときの名前は「キャラ名_シード値」です。目印のタグがプロンプトにあるとキャラ名が入り、なければ最初のタグが入ります。</p><div id="nlist" class="col"></div><div class="row" style="margin-top:8px"><button id="nAdd">キャラを登録</button></div><p id="nex" class="mute" style="overflow-wrap:anywhere"></p></div>
@@ -1281,13 +1284,32 @@ function bgRun(b){
  }catch(e){}
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hidN++;else bgLock()});
+async function ntAsk(){
+ if(!ntOk()){toast('この開き方では通知を使えません');return false}
+ const p=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+ if(p!=='granted')toast('通知が許可されていません');return p==='granted';
+}
+function ntState(){
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+ $('#ntS').textContent=!ntOk()?(ios?'iPhoneでは、Safariの共有ボタンから「ホーム画面に追加」し、そのアイコンから開くと通知を使えます。':'このブラウザでは通知を使えません。'):Notification.permission==='denied'?'通知が拒否されています。端末の設定で、NAI Studio（またはブラウザ）の通知を許可してください。':'アプリを完全に閉じると、生成も通知も止まります。';
+}
+/* ---------- 完了やエラーの通知 ----------
+   サーバーからではなく、この端末の中で出す通知。プロンプトは画面に出さない */
+let lastSt='';
+const ntMode=()=>LS.get('notify','off'),ntOk=()=>'Notification'in window&&'serviceWorker'in navigator;
+async function ntShow(title,body){const reg=await navigator.serviceWorker.getRegistration();if(!reg)throw new Error('no sw');await reg.showNotification(title,{body,icon:'icon-192.png',tag:'nai-done',renotify:true})}
+function notify(r){
+ const m=ntMode();if(!r||m==='off'||!ntOk()||Notification.permission!=='granted'||m==='hidden'&&!document.hidden)return;
+ // 結果の文は、このあとすぐ画面に入る
+ Promise.resolve().then(()=>{const b=lastSt.split('\n').slice(0,2).join('\n').slice(0,140);return ntShow(r==='ok'?'生成が終わりました':'生成が止まりました',r!=='ok'||/できました/.test(b)?b:'')}).catch(()=>{});
+}
 /* r：終わり方。'ok'／'err'／''（自分で止めたときは鳴らさない） */
-function setBusy(b,r='ok',many=false){busy=b;bgRun(b);if(b)gbMsg='';else try{chime(r,many)}catch(e){}for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
+function setBusy(b,r='ok',many=false){busy=b;bgRun(b);if(b)gbMsg=lastSt='';else{try{chime(r,many)}catch(e){}notify(r)}for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
 /* 下に固定した生成ボタンの上の1行：作っている間と終わった直後は進み具合、ふだんは消費の目安 */
 let gbMsg='';
 function drawGb(err){const g=$('#gbs');g.textContent=gbMsg||$('#cost').textContent;g.classList.toggle('err',!!err)}
 $('#gbs').onclick=()=>$(gbMsg?'#status':'#cost').scrollIntoView({block:'center',behavior:'smooth'});
-const stFn=el=>(m,err)=>{if(el.id==='status'){gbMsg=String(m).split('\n')[0]+(m&&!busy?'　（タップで結果へ）':'');drawGb(err)}el.textContent=m;el.className='st '+(err?'err':'mute')};
+const stFn=el=>(m,err)=>{lastSt=String(m);if(el.id==='status'){gbMsg=String(m).split('\n')[0]+(m&&!busy?'　（タップで結果へ）':'');drawGb(err)}el.textContent=m;el.className='st '+(err?'err':'mute')};
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
  c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
@@ -2394,7 +2416,7 @@ document.addEventListener('click',e=>{
  if(f&&f.qp===undefined){f.qp=f.quality===false?'none':'standard';f.ucp='heavy';if(f.negative==='lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry')f.negative=''}
  apply(f||{...DEF,...(neg!=null?{negative:neg}:{})});
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
- $('#chm').value=chMode();$('#chm').onchange=()=>LS.set('chime',$('#chm').value);for(const[i,k]of[['#chOk','ok'],['#chNg','err']])$(i).onclick=()=>{if(!busy)playSnd(k,false)};$('#bg').checked=bgOn();$('#bg').onchange=()=>LS.set('bg',$('#bg').checked);$('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
+ $('#chm').value=chMode();$('#chm').onchange=()=>LS.set('chime',$('#chm').value);for(const[i,k]of[['#chOk','ok'],['#chNg','err']])$(i).onclick=()=>{if(!busy)playSnd(k,false)};$('#ntm').value=ntMode();$('#ntm').onchange=async()=>{const v=$('#ntm').value;if(v==='off'||await ntAsk())LS.set('notify',v);else $('#ntm').value=ntMode();ntState()};$('#ntTry').onclick=async()=>{if(!await ntAsk())return ntState();try{await ntShow('NAI Studio','通知のテストです');toast('通知を出しました')}catch(e){toast('通知を出せませんでした。アプリを開き直してから試してください')}ntState()};ntState();$('#bg').checked=bgOn();$('#bg').onchange=()=>LS.set('bg',$('#bg').checked);$('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
  $('#btpl').value=LS.get('btpl','');
  drawPresets();loadAnlas().catch(e=>{if(subOld||e instanceof TypeError)toast('残量の表示には中継サーバーの設定が必要です（「Anlas ?」をタップ）')});loadVibes();restoreShown();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
