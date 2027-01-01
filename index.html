@@ -18,7 +18,7 @@
 html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
 body{padding-top:env(safe-area-inset-top,0px)}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
-h1{font-size:17px;margin:0;flex:1}
+h1{font-size:17px;margin:0;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}header .chip{flex:none;white-space:nowrap}@media(max-width:400px){header{gap:6px}header h1{font-size:15px}header .chip{padding-left:8px;padding-right:8px}}
 h2{font-size:15px;margin:18px 0 6px}
 main{padding:12px max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));max-width:640px;margin:0 auto}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -140,7 +140,7 @@ button.done{color:var(--good);border-color:var(--good)}
 </style>
 </head>
 <body class="gentab">
-<header><h1>NAI Studio</h1><button id="opus" class="chip" aria-label="Opus生成の残量" hidden>Opus —</button><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
+<header><h1>NAI Studio</h1><button id="lnk" class="chip" aria-label="登録したURLを開く">URL</button><i style="flex:1"></i><button id="opus" class="chip" aria-label="Opus生成の残量" hidden>Opus —</button><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
 <main>
 
 <section id="p-gen" class="col">
@@ -280,6 +280,8 @@ button.done{color:var(--good);border-color:var(--good)}
  <label>中継サーバーのURL（任意）<input id="proxy" type="url" autocomplete="off" spellcheck="false" placeholder="https://nai-proxy.example.workers.dev"></label>
  <p class="mute">直接つながらないときに入れます。</p>
  <div class="row"><button id="test">接続テスト（Anlas確認）</button><button id="wkUp">中継サーバーの更新</button></div>
+ <h2>URLボタン</h2>
+ <label>上の「URL」ボタンで開くページ<input id="lnkU" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://..."></label>
  <h2>生成中と完了</h2>
  <label class="inline"><input type="checkbox" id="bg">ほかのアプリを見ている間も、生成を続ける</label>
  <p class="mute" style="margin:0">生成中だけ、聞こえない音を流して止まりにくくします。再生中の音楽が止まることがあります。端末によっては止まりますが、アプリに戻ると続きから再開します。</p>
@@ -2144,6 +2146,15 @@ $('#test').onclick=async()=>{
   else if(e instanceof ApiError&&e.status===400)alert('Anlas残量は取得できませんでしたが、接続はできています。画像の生成は使えます。\n（NovelAI側の仕様が変わった可能性があります）');
   else alert(explain(e));
  }
+};
+/* 上の「URL」ボタン。未登録なら登録の画面を出す。http(s) だけを開く */
+const lnkFix=v=>{v=v.trim();if(!v)return'';if(!/^[a-z][a-z0-9+.-]*:\/\//i.test(v))v='https://'+v;try{const u=new URL(v);return/^https?:$/.test(u.protocol)&&/\.|^localhost$/.test(u.hostname)?u.href:null}catch(e){return null}};
+function lnkSave(v){const u=lnkFix(v);if(u===null){toast('URLの形が正しくありません');$('#lnkU').value=LS.get('link','')||'';return false}LS.set('link',u);$('#lnkU').value=u;toast(u?'URLを保存しました':'URLを消しました');return true}
+$('#lnkU').value=LS.get('link','')||'';
+$('#lnkU').addEventListener('change',()=>lnkSave($('#lnkU').value));
+$('#lnk').onclick=()=>{
+ const u=LS.get('link','');if(u){window.open(u,'_blank','noopener');return}
+ form('開くURLを登録',field('URL','u','','text','inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://..."')+'<p class="mute" style="margin:0">次からは「URL」ボタンを押すだけで開きます。あとで変えるときは「設定」タブの「URLボタン」から。</p>',d=>lnkSave(d.u),'保存');
 };
 for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListener('change',()=>{LS.set(key,$('#'+id).value.trim());if(id==='token')loadAnlas().catch(()=>{})});
 $('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
