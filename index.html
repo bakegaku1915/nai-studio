@@ -42,6 +42,10 @@ label.inline{flex-direction:row;align-items:center;gap:8px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
 summary{cursor:pointer;min-height:32px;display:flex;align-items:center}
 #tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--panel);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));gap:4px;z-index:6}
+#genbar{position:fixed;left:0;right:0;bottom:calc(57px + env(safe-area-inset-bottom,0px));z-index:6;background:var(--panel);border-top:1px solid var(--line);padding:6px max(16px,env(safe-area-inset-right,0px)) 8px max(16px,env(safe-area-inset-left,0px))}
+#genbar .in{max-width:640px;margin:0 auto}#genbar .bar{display:flex;gap:8px}#genbar #gen,#genbar #stop{min-height:46px;margin:0}#genbar #stop{flex:0 0 34%}
+#gbs{display:block;width:100%;min-height:0;border:0;background:none;padding:2px 0 6px;font-size:12.5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gbs.err{color:var(--bad)}
+body:not(.gentab) #genbar{display:none}body.gentab main{padding-bottom:calc(178px + env(safe-area-inset-bottom,0px))}body.gentab #toast{bottom:calc(152px + env(safe-area-inset-bottom,0px))}
 #tabs button{flex:1;border:0;background:none;min-height:44px;padding:4px;font-size:14px}
 #tabs button.on{background:color-mix(in srgb,var(--accent) 16%,transparent)}
 .st{min-height:22px}
@@ -59,6 +63,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
 .grid button{position:relative;padding:0;border:0;border-radius:4px;overflow:hidden;aspect-ratio:1;min-height:0;background:var(--line)}
 .grid img{width:100%;height:100%;object-fit:cover;display:block}
 .grid .fav{position:absolute;left:4px;top:4px;background:#000a;color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
+.grid,.grid img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.grid img{pointer-events:none}
+#hbar:not([hidden]){position:sticky;top:52px;z-index:4;background:var(--bg);padding:8px 0;border-bottom:1px solid var(--line)}
 .grid button.sel{outline:3px solid var(--accent);outline-offset:-3px}
 .bar{display:flex;align-items:center;gap:8px}
 #view{position:fixed;inset:0;z-index:20;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
@@ -123,7 +129,7 @@ button.done{color:var(--good);border-color:var(--good)}
 .tip{border-left:3px solid var(--accent);padding-left:10px}
 </style>
 </head>
-<body>
+<body class="gentab">
 <header><h1>NAI Studio</h1><button id="opus" class="chip" aria-label="Opus生成の残量" hidden>Opus —</button><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
 <main>
 
@@ -214,7 +220,6 @@ button.done{color:var(--good);border-color:var(--good)}
    <p class="mute">プロンプトやネガティブも含めて保存します。</p>
   </div>
  </details>
- <div class="row"><button id="gen" class="pri" style="flex:1 1 60%">生成</button><button id="stop" hidden>停止</button></div>
  <div id="cost" class="mute"></div><p id="opusI" class="mute" hidden></p>
  <div id="status" class="st mute" role="status"></div>
  <div id="res" class="res"></div>
@@ -265,6 +270,11 @@ button.done{color:var(--good);border-color:var(--good)}
  <label>中継サーバーのURL（任意）<input id="proxy" type="url" autocomplete="off" spellcheck="false" placeholder="https://nai-proxy.example.workers.dev"></label>
  <p class="mute">直接つながらないときに入れます。</p>
  <div class="row"><button id="test">接続テスト（Anlas確認）</button><button id="wkUp">中継サーバーの更新</button></div>
+ <h2>生成中と完了</h2>
+ <label class="inline"><input type="checkbox" id="bg">ほかのアプリを見ている間も、生成を続ける</label>
+ <p class="mute" style="margin:0">生成中だけ、聞こえない音を流して止まりにくくします。再生中の音楽が止まることがあります。端末によっては止まりますが、アプリに戻ると続きから再開します。</p>
+ <div class="row"><label>完了の通知音<select id="chm"><option value="all">いつも鳴らす</option><option value="many">2枚以上のときだけ</option><option value="off">鳴らさない</option></select></label></div>
+ <div class="row"><button class="chip" id="chOk">完了の音を試す</button><button class="chip" id="chNg">エラーの音を試す</button></div>
  <h2>保存</h2>
  <label>履歴に残す最大枚数（♥は消えません）<input id="max" type="number" inputmode="numeric" min="20" max="2000"></label>
  <div><b>ファイル名のキャラ名</b><p class="mute" style="margin:4px 0">保存するときの名前は「キャラ名_シード値」です。目印のタグがプロンプトにあるとキャラ名が入り、なければ最初のタグが入ります。</p><div id="nlist" class="col"></div><div class="row" style="margin-top:8px"><button id="nAdd">キャラを登録</button></div><p id="nex" class="mute" style="overflow-wrap:anywhere"></p></div>
@@ -277,6 +287,7 @@ button.done{color:var(--good);border-color:var(--good)}
 </section>
 
 </main>
+<div id="genbar"><div class="in"><button id="gbs" class="mute" aria-label="進み具合。タップすると結果へ移動"></button><div class="bar"><button id="gen" class="pri" style="flex:1">生成</button><button id="stop" hidden>停止</button></div></div></div>
 <nav id="tabs"><button data-t="gen" class="on">生成</button><button data-t="lab">工房</button><button data-t="batch">マクロ</button><button data-t="his">履歴</button><button data-t="set">設定</button></nav>
 <div id="view" hidden></div>
 <div id="paint" hidden></div>
@@ -528,7 +539,7 @@ function check(s){
 }
 const extraOf=s=>s.extra.trim()?JSON.parse(s.extra):{};
 let saveT;
-function persistForm(){drawCost();clearTimeout(saveT);saveT=setTimeout(()=>LS.set('form',collect()),400)}
+function persistForm(){if(!busy)gbMsg='';drawCost();clearTimeout(saveT);saveT=setTimeout(()=>LS.set('form',collect()),400)}
 $('#p-gen').addEventListener('input',persistForm);
 $('#p-gen').addEventListener('change',persistForm);
 $('#size').addEventListener('change',()=>{$('#custom').hidden=$('#size').value!=='custom'});
@@ -1109,7 +1120,7 @@ function costText(s,n){
  return `消費の目安：${t?'約'+t.toLocaleString('ja-JP'):'0'} Anlas`+(n>1&&c.per?`（1枚 約${c.per}）`:'')+(c.once?`（ポーション変換 ${c.once} を含む・初回だけ）`:'')+(c.bar?'・V5のOpus残量を使います':'')+(c.known?'':'（プラン未確認。Opusの無料分は引いていません）');
 }
 let costT;
-function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();tokens();drawOpusI(s);$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count)}catch(e){}},60)}
+function drawCost(){clearTimeout(costT);costT=setTimeout(()=>{try{const s=collect();tokens();drawOpusI(s);$('#sizeW').hidden=!(s.w*s.h>1048576);$('#cost').textContent=costText(s,s.count);if(!gbMsg)drawGb()}catch(e){}},60)}
 
 /* ---------- 部分修正（Inpaint） ---------- */
 let PT=null;
@@ -1189,7 +1200,7 @@ async function upscale(rec,say){
   const [b]=await extractImages(await r.arrayBuffer()),o=await createImageBitmap(b),out=[o.width,o.height];o.close&&o.close();
   const nr=await keepRec(b,{...rec.settings,up:true,out,chars:(rec.settings.chars||[]).map(c=>({...c,on:true}))},rec.settings.seed,'高解像度化');showResult(nr,$('#res'),false);
   setBusy(false);loadAnlas().catch(()=>{});openView(nr,null,resList);toast(`${out[0]}×${out[1]} になりました`);
- }catch(e){setBusy(false);say(explain(e),true)}
+ }catch(e){setBusy(false,e.name==='AbortError'?'':'err');say(explain(e),true)}
 }
 
 /* ---------- 選んだ画像をまとめて保存 ---------- */
@@ -1242,8 +1253,41 @@ $('#hsave').onclick=()=>{if(!hsel||!hsel.size)return toast('画像を選んで�
 /* ---------- generate ---------- */
 let busy=false,ctl=null;
 const rnd=()=>Math.floor(Math.random()*4294967295);
-function setBusy(b){busy=b;for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
-const stFn=el=>(m,err)=>{el.textContent=m;el.className='st '+(err?'err':'mute')};
+/* ---------- ほかのアプリを見ている間も続ける ----------
+   スマホは、裏に回ったページをすぐ止める。音を再生中のページは止められにくいので、生成中だけ聞こえない音を流す（端末によっては止まる） */
+let bgA=null,bgL=null,hidN=0;
+const bgOn=()=>LS.get('bg',true)!==false;
+/* f(秒) が -1〜1 の音の波を返す */
+function wavUrl(sec,f){
+ const R=8000,n=Math.round(R*sec),v=new DataView(new ArrayBuffer(44+n*2)),w=(o,s)=>[...s].forEach((c,i)=>v.setUint8(o+i,c.charCodeAt(0)));
+ w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,R,true);v.setUint32(28,R*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,f(i/R,i)))*32767),true);
+ return URL.createObjectURL(new Blob([v],{type:'audio/wav'}));
+}
+const notes=(...a)=>x=>a.reduce((s,[at,hz])=>{const d=x-at;return d<0?s:s+Math.sin(2*Math.PI*hz*d)*Math.exp(-d*6)*Math.min(1,d*200)*.45},0);
+const SND={};
+// 無音そのものだと「音なし」と見なされるため、聞こえない大きさの音にする
+const snd=k=>SND[k]||(SND[k]=k==='quiet'?wavUrl(10,(x,i)=>i%2?6e-5:-6e-5):k==='ok'?wavUrl(1.2,notes([0,784],[.16,1047])):wavUrl(1.2,notes([0,392],[.22,294])));
+const chMode=()=>LS.get('chime','all');
+/* 音は、生成ボタンを押したときに動かし始めた同じ再生機で鳴らす（あとから鳴らすのを端末に止められないように） */
+function playSnd(k,loop){if(!bgA)bgA=new Audio();bgA.loop=!!loop;bgA.src=snd(k);const q=bgA.play();if(q)q.catch(()=>{})}
+function chime(r,many){const m=chMode();if(r&&(m==='all'||m==='many'&&many))playSnd(r,false)}
+async function bgLock(){try{if(busy&&!document.hidden&&(!bgL||bgL.released))bgL=await navigator.wakeLock.request('screen');if(!busy&&bgL){bgL.release().catch(()=>{});bgL=null}}catch(e){}}
+function bgRun(b){
+ bgLock();
+ try{
+  if(b){if(bgOn()||chMode()!=='off')playSnd('quiet',bgOn());if(bgOn()&&'mediaSession'in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:'画像を生成しています',artist:'NAI Studio'})}
+  else{if(bgA)bgA.pause();if('mediaSession'in navigator)navigator.mediaSession.metadata=null}
+ }catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hidN++;else bgLock()});
+/* r：終わり方。'ok'／'err'／''（自分で止めたときは鳴らさない） */
+function setBusy(b,r='ok',many=false){busy=b;bgRun(b);if(b)gbMsg='';else try{chime(r,many)}catch(e){}for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b)}
+/* 下に固定した生成ボタンの上の1行：作っている間と終わった直後は進み具合、ふだんは消費の目安 */
+let gbMsg='';
+function drawGb(err){const g=$('#gbs');g.textContent=gbMsg||$('#cost').textContent;g.classList.toggle('err',!!err)}
+$('#gbs').onclick=()=>$(gbMsg?'#status':'#cost').scrollIntoView({block:'center',behavior:'smooth'});
+const stFn=el=>(m,err)=>{if(el.id==='status'){gbMsg=String(m).split('\n')[0]+(m&&!busy?'　（タップで結果へ）':'');drawGb(err)}el.textContent=m;el.className='st '+(err?'err':'mute')};
 async function makeThumb(blob){
  const bmp=await createImageBitmap(blob),k=Math.min(1,320/Math.min(bmp.width,bmp.height)),c=document.createElement('canvas');
  c.width=Math.max(1,Math.round(bmp.width*k));c.height=Math.max(1,Math.round(bmp.height*k));
@@ -1304,8 +1348,11 @@ function resolveChunks(t,depth=0){
 /* 通信の失敗や混雑だけ、間をあけてやり直す。トークンやAnlas不足など、直さないと通らないものはすぐ止める */
 const RETRY=[5,15,30];
 async function withRetry(f,waits,signal,say){
+ const all=waits;
  for(let t=0;;t++){
+  const h1=hidN;
   try{return await f()}catch(e){
+   waits=all||(e instanceof TypeError&&(document.hidden||hidN>h1)?RETRY:null);
    if(!waits||t>=waits.length||signal.aborted||!(e instanceof TypeError||e instanceof ApiError&&(e.status===429||e.status>=500)))throw e;
    const end=Date.now()+waits[t]*1000;
    while(!signal.aborted){const off=document.hidden||navigator.onLine===false,left=end-Date.now();if(left<=0&&!off)break;say(left>0?`うまくつながらないため、${Math.ceil(left/1000)}秒後にやり直します ${t+1}/${waits.length}回目`:'通信が戻るのを待っています');await sleep(200)}
@@ -1338,7 +1385,7 @@ async function runJobs(jobs,box,st,append,opt={}){
   }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
   if(i<jobs.length-1)for(const end=Date.now()+(j0.wait||opt.wait||800);Date.now()<end&&!ctl.signal.aborted;)await sleep(Math.min(200,Math.max(1,end-Date.now())));
  }
- setBusy(false);lock&&lock.release().catch(()=>{});
+ setBusy(false,ctl.signal.aborted?'':failed?'err':'ok',jobs.length>1);lock&&lock.release().catch(()=>{});
  if(!failed)st(ctl.signal.aborted?`停止しました（${done}枚）`:`${done}枚できました`);
  if(vst.raw&&!failed&&!LS.get('wkNoticed',false)){LS.set('wkNoticed',true);workerSheet(true)}
  drawVibes();
@@ -1506,6 +1553,29 @@ async function renderHistory(){
  $('#hcount').textContent=hList.length+'枚'+(hsel?`（選択 ${hsel.size}）`:'');
  $('#hgrid').innerHTML=hList.map((r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}${r.saved?'<span class="sv" aria-label="保存済み">✓</span>':''}</button>`}).join('')||'<p class="mute" style="grid-column:1/-1">まだありません。</p>';
  $('#hbar').hidden=!hsel;$('#hsel').classList.toggle('on',!!hsel);
+}
+/* 長押しで選択を始め、そのまま指を動かすと、始めた画像から指の所までをまとめて選ぶ（戻すと減る）。
+   選択済みの画像から始めたときは、なぞった範囲を外す。画面の端では自動でスクロールする */
+{const g=$('#hgrid');let tm=0,D=null,skip=0;
+ const at=(x,y)=>{const r=g.getBoundingClientRect(),el=document.elementFromPoint(Math.min(r.right-4,Math.max(r.left+4,x)),y);const b=el&&el.closest&&el.closest('#hgrid [data-i]');return b?+b.dataset.i:-1};
+ const paint=to=>{if(to<0||to===D.to)return;const lo=Math.min(D.from,D.to,to),hi=Math.max(D.from,D.to,to),a=Math.min(D.from,to),b=Math.max(D.from,to);D.to=to;
+  for(let i=lo;i<=hi;i++){const id=hList[i].id,on=i>=a&&i<=b?D.add:D.base.has(id);on?hsel.add(id):hsel.delete(id);const c=g.querySelector(`[data-i="${i}"]`);if(c)c.classList.toggle('sel',on)}
+  $('#hcount').textContent=hList.length+`枚（選択 ${hsel.size}）`};
+ const roll=()=>{if(!D)return;const top=130,bot=innerHeight-110,v=D.y<top?D.y-top:D.y>bot?D.y-bot:0;if(v){scrollBy(0,Math.max(-22,Math.min(22,v/3)));paint(at(D.x,Math.min(bot,Math.max(top,D.y))))}D.raf=requestAnimationFrame(roll)};
+ const end=()=>{clearTimeout(tm);if(D){cancelAnimationFrame(D.raf);D=null;skip=Date.now()+500}};
+ g.addEventListener('touchstart',e=>{end();if(e.touches.length>1)return;const b=e.target.closest('[data-i]');if(!b)return;const{clientX:x,clientY:y}=e.touches[0],i=+b.dataset.i;g._p=[x,y];
+  tm=setTimeout(()=>{
+   if(!hList[i]||!b.isConnected)return;const y0=b.getBoundingClientRect().top;
+   if(!hsel){hsel=new Set;$('#hbar').hidden=false;$('#hsel').classList.add('on');scrollBy(0,b.getBoundingClientRect().top-y0)}   // ボタンの列が出た分だけ、画面がずれないようにする
+   D={from:i,to:i,x,y,add:!hsel.has(hList[i].id),base:new Set(hsel),raf:0};
+   D.add?hsel.add(hList[i].id):hsel.delete(hList[i].id);b.classList.toggle('sel',D.add);$('#hcount').textContent=hList.length+`枚（選択 ${hsel.size}）`;
+   try{navigator.vibrate&&navigator.vibrate(15)}catch(z){}
+   D.raf=requestAnimationFrame(roll);
+  },400)},{passive:true});
+ g.addEventListener('touchmove',e=>{const p=e.touches[0];if(D){e.preventDefault();D.x=p.clientX;D.y=p.clientY;if(D.y>=130&&D.y<=innerHeight-110)paint(at(D.x,D.y))}else if(Math.hypot(p.clientX-g._p[0],p.clientY-g._p[1])>10)clearTimeout(tm)},{passive:false});
+ g.addEventListener('touchend',e=>{if(D&&e.cancelable)e.preventDefault();end()});g.addEventListener('touchcancel',end);
+ g.addEventListener('contextmenu',e=>{if(D||matchMedia('(pointer:coarse)').matches)e.preventDefault()});
+ g.addEventListener('click',e=>{if(Date.now()<skip){e.stopImmediatePropagation();e.preventDefault()}},true);
 }
 $('#hgrid').onclick=e=>{
  const b=e.target.closest('[data-i]');if(!b)return;const r=hList[+b.dataset.i];
@@ -1841,7 +1911,7 @@ $('#pFile').onchange=async e=>{
 /* ---------- ファイル名に入れるキャラ名の登録 ---------- */
 function saveN(){LS.set('names',NAMES);drawN()}
 function drawN(){
- $('#nlist').innerHTML=NAMES.map(n=>`<div class="lib bar" data-n="${esc(n.id)}"><span style="flex:1;min-width:0;overflow-wrap:anywhere"><b>${esc(n.name)}</b><br><span class="mute">${esc(n.tags)}</span></span><button class="chip" data-k="edit">編集</button><button class="chip bad" data-k="del">削除</button></div>`).join('')||'<p class="mute">まだ登録がありません。</p>';
+ $('#nlist').innerHTML=NAMES.map(n=>`<div class="lib" data-n="${esc(n.id)}"><div class="bar"><span style="flex:1;min-width:0;overflow-wrap:anywhere;text-align:left"><b>${esc(n.name)}</b><br><span class="mute">${esc(n.tags)}</span></span><button class="chip" data-k="edit">編集</button><button class="chip bad" data-k="del">削除</button></div></div>`).join('')||'<p class="mute">まだ登録がありません。</p>';
  const s=collect();$('#nex').textContent='今のプロンプトの場合：'+nameBase({...s,seed:s.seed||'12345'})+'.png';
 }
 const nameForm=n=>form(n?'キャラの編集':'キャラを登録',field('キャラ名（ファイル名に入る文字）','name',n?n.name:'','text','required maxlength="30" placeholder="ミク"')+field('目印のタグ（複数書くと、全部あるときだけ）','tags',n?n.tags:'','text','required placeholder="hatsune miku"'),d=>{
@@ -1942,6 +2012,7 @@ $('#hTxt').onclick=async()=>{
 async function usage(){try{const e=await navigator.storage.estimate();$('#usage').textContent='使用量 '+(e.usage/1048576).toFixed(1)+'MB / 上限の目安 '+(e.quota/1048576).toFixed(0)+'MB'}catch(e){}}
 function go(t){
  for(const k of['gen','lab','batch','his','set'])$('#p-'+k).hidden=k!==t;
+ document.body.classList.toggle('gentab',t==='gen');
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  if(t==='his')renderHistory();if(t==='set'){usage();drawN()}if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ();drawM()}
  scrollTo(0,0);
@@ -2022,8 +2093,8 @@ async function runMoods(rec,plan,opt,w,h){
    if(k==='neutral'&&opt.neu&&plan.length>1)img=await toB64Png(await coverCanvas(b,w,h));
    if(i<plan.length-1)await sleep(1000);
   }
-  setBusy(false);vSay(sg.aborted?`停止しました（${n}枚）`:`${n}枚できました`);
- }catch(e){setBusy(false);vSay(explain(e)+(n?`\n（${n}枚はできています）`:''),e.name!=='AbortError')}
+  setBusy(false,sg.aborted?'':'ok',plan.length>1);vSay(sg.aborted?`停止しました（${n}枚）`:`${n}枚できました`);
+ }catch(e){setBusy(false,e.name==='AbortError'?'':'err');vSay(explain(e)+(n?`\n（${n}枚はできています）`:''),e.name!=='AbortError')}
  lock&&lock.release().catch(()=>{});loadAnlas().catch(()=>{});
  if(n){toast(`表情差分を${n}枚作りました`);if(VIEW&&!$('#view').hidden)drawGrp(VIEW.rec)}
 }
@@ -2052,7 +2123,7 @@ async function runTool(rec,k,o,w,h){
   const ims=await requestTool({image:await toB64Png(await coverCanvas(rec.blob,w,h)),width:w,height:h,req_type:k,...(k==='colorize'?{prompt:o.prompt,defry:o.defry}:{})},token,ctl.signal,true);
   for(const[i,b]of ims.entries()){const tl=ims.length>1?k+':'+(BGN[i]||i+1):k,r=await keepRec(b,{...rec.settings,tool:tl,grp:id,out:await imgSize(b),mood:null,up:false,enh:false,inpaint:null,i2i:null},rec.settings.seed,toolJp(tl));last=last||r;showResult(r,$('#res'),false);n++}
   GRP.add(id);setBusy(false);toast(`${toolJp(k)}：${n}枚できました`);if(last)openView(last,null,resList);
- }catch(e){setBusy(false);vSay(explain(e),e.name!=='AbortError')}
+ }catch(e){setBusy(false,e.name==='AbortError'?'':'err');vSay(explain(e),e.name!=='AbortError')}
  loadAnlas().catch(()=>{});
 }
 /* ---------- Enhance ---------- */
@@ -2286,7 +2357,7 @@ document.addEventListener('click',e=>{
  if(f&&f.qp===undefined){f.qp=f.quality===false?'none':'standard';f.ucp='heavy';if(f.negative==='lowres, bad anatomy, bad hands, worst quality, jpeg artifacts, signature, watermark, blurry')f.negative=''}
  apply(f||{...DEF,...(neg!=null?{negative:neg}:{})});
  $('#token').value=LS.get('token','')||'';$('#proxy').value=LS.get('proxy','')||'';
- $('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
+ $('#chm').value=chMode();$('#chm').onchange=()=>LS.set('chime',$('#chm').value);for(const[i,k]of[['#chOk','ok'],['#chNg','err']])$(i).onclick=()=>{if(!busy)playSnd(k,false)};$('#bg').checked=bgOn();$('#bg').onchange=()=>LS.set('bg',$('#bg').checked);$('#max').value=LS.get('max',300);$('#defneg').value=neg!=null?neg:DEF.negative;
  $('#btpl').value=LS.get('btpl','');
  drawPresets();loadAnlas().catch(e=>{if(subOld||e instanceof TypeError)toast('残量の表示には中継サーバーの設定が必要です（「Anlas ?」をタップ）')});loadVibes();restoreShown();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
