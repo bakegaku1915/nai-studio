@@ -111,6 +111,11 @@ button.done{color:var(--good);border-color:var(--good)}
 .sl input[type=range]{padding:0;min-height:34px;touch-action:pan-y}
 .q{min-height:0;width:24px;height:24px;padding:0;margin:-3px 0 -3px 6px;border-radius:50%;font-size:12px;line-height:1;color:var(--accent);position:relative;flex:0 0 auto;vertical-align:middle}
 .q::after{content:"";position:absolute;inset:-9px}
+#pcv{position:relative;margin:12px auto 0;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden;user-select:none;-webkit-user-select:none;cursor:crosshair}
+#pcv.g5{background-image:linear-gradient(to right,var(--line) 1px,transparent 1px),linear-gradient(to bottom,var(--line) 1px,transparent 1px);background-size:20% 20%}
+.pdot{position:absolute;width:38px;height:38px;min-height:0;padding:0;margin:-19px 0 0 -19px;border-radius:50%;font-weight:700;touch-action:none}
+.pdot.on{background:var(--accent);color:var(--on);z-index:1}
+#chposBox[hidden]{display:none}
 .hp{margin:0}.hp dt{font-weight:700;margin-top:10px;overflow-wrap:anywhere}.hp dd{margin:2px 0 0}
 .now{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
 .tip{border-left:3px solid var(--accent);padding-left:10px}
@@ -122,7 +127,7 @@ button.done{color:var(--good);border-color:var(--good)}
 
 <section id="p-gen" class="col">
  <label><span class="row" style="align-items:center"><span style="flex:1">プロンプト</span><span class="mute" id="tp" style="flex:0 0 auto"></span></span><textarea id="prompt" placeholder="1girl, blue hair, rain, night, city lights"></textarea></label>
- <label><span class="row" style="align-items:center"><span style="flex:1">ネガティブ</span><span class="mute" id="tn" style="flex:0 0 auto"></span></span><textarea id="negative" style="min-height:64px"></textarea></label>
+ <label><span class="row" style="align-items:center"><span style="flex:1">ネガティブプロンプト</span><span class="mute" id="tn" style="flex:0 0 auto"></span></span><textarea id="negative" style="min-height:64px"></textarea></label>
  <div class="row">
   <button id="toLab">日本語で入力・タグを探す（工房）</button>
   <button id="impBtn">画像から設定を読み込む</button>
@@ -153,12 +158,12 @@ button.done{color:var(--good);border-color:var(--good)}
  </div>
  <label class="inline"><input type="checkbox" id="rseed">毎回ランダムなシードを使う（外すと、固定シードから +1 ずつ）</label>
  <label class="inline"><input type="checkbox" id="quality">画質タグを自動で足す（qualityToggle）</label>
- <details id="chbox"><summary>キャラ別プロンプト<span id="chsum" class="mute" style="margin-left:8px"></span></summary>
+ <details id="chbox"><summary>キャラクタープロンプト<span id="chsum" class="mute" style="margin-left:8px"></span></summary>
   <div class="col" style="margin-top:8px">
    <p class="mute">2人以上の絵で、キャラごとに見た目や服、表情を分けて書けます（V4以降）。上の「プロンプト」には、人数（2girls など）、場所、画風など全体のことを書きます。</p>
-   <label class="inline"><input type="checkbox" id="chpos">立ち位置を指定する</label>
    <div id="chlist" class="col"></div>
-   <div class="row"><button id="chAdd" class="pri">キャラを追加</button></div>
+   <div class="row"><button id="chAdd" class="pri">キャラクターを追加</button></div>
+   <div id="chposBox" class="row"><input type="checkbox" id="chpos" hidden><label>位置<select id="chposS"><option value="">AIにおまかせ</option><option value="1">カスタム</option></select></label><button id="chposB" hidden>キャラクターの位置</button></div>
   </div>
  </details>
  <details id="ibox"><summary>画像から生成（img2img）<span id="isum" class="mute" style="margin-left:8px"></span></summary>
@@ -343,7 +348,7 @@ function buildBody(s,seed,extra){
  const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
  if(action==='img2img')p.extra_noise_seed=seed;
  if(v4){
-  const ch=charsOn(s),coords=!!s.coords&&ch.length>0,ctr=c=>coords?{x:c.x,y:c.y}:{x:.5,y:.5},cap=k=>ch.map(c=>({char_caption:c[k].trim(),centers:[ctr(c)]}));
+  const ch=charsOn(s),coords=!!s.coords&&ch.length>0,ctr=c=>coords?posOf(c,s.inpaint?inpModel(s.model):s.model):{x:.5,y:.5},cap=k=>ch.map(c=>({char_caption:c[k].trim(),centers:[ctr(c)]}));
   p.v4_prompt={caption:{base_caption:s.prompt,char_captions:cap('prompt')},use_coords:coords,use_order:true};
   p.v4_negative_prompt={caption:{base_caption:s.negative,char_captions:cap('uc')},legacy_uc:false};
   if(ch.length)p.characterPrompts=ch.map(c=>({prompt:c.prompt.trim(),uc:c.uc.trim(),center:ctr(c),enabled:true}));
@@ -446,7 +451,7 @@ function check(s){
   if(!/diffusion-(4-5|[5-9])/.test(s.model))return 'キャラクター参照はV4.5かV5のモデルで使えます';
  }
  const nc=charsOn(s).length;
- if(nc&&!isV4(s.model))return 'キャラ別プロンプトはV4以降のモデルで使えます';
+ if(nc&&!isV4(s.model))return 'キャラクタープロンプトはV4以降のモデルで使えます';
  if(nc>6&&(!/diffusion-5/.test(s.model)||s.inpaint&&/curated/.test(s.model)))return 'このモデルで使えるキャラは6人までです';
  if(costOf(s).over)return 'サイズかステップ数が大きすぎます';
  return '';
@@ -888,27 +893,57 @@ function workerSheet(auto,why){
 }
 $('#wkUp').onclick=()=>workerSheet(false);
 
-/* ---------- キャラ別プロンプト ---------- */
+/* ---------- キャラクタープロンプト ---------- */
 // {id,on,prompt,uc,x,y}。x・yは0.1〜0.9（立ち位置）。フォームと一緒にlocalStorageへ保存
 let CHARS=[];
-const PX=[[.1,'左端'],[.3,'左寄り'],[.5,'中央'],[.7,'右寄り'],[.9,'右端']],PY=[[.1,'上端'],[.3,'上寄り'],[.5,'中央'],[.7,'下寄り'],[.9,'下端']];
-const near=v=>Math.min(.9,Math.max(.1,Math.round(((+v||.5)-.1)/.2)*.2+.1));
-const cleanChar=c=>({id:String(c.id||nid()),on:c.on!==false,prompt:String(c.prompt||''),uc:String(c.uc||''),x:+near(c.x).toFixed(1),y:+near(c.y).toFixed(1)});
+const near=v=>+(Math.min(4,Math.max(0,Math.round(((+v||0)-.1)/.2)))*.2+.1).toFixed(1);
+const xy=v=>v==null||!Number.isFinite(+v)?.5:+Math.min(1,Math.max(0,+v)).toFixed(2);
+/* V5は自由な位置、V4・V4.5は5×5のマス（A1〜E5）だけ。NovelAIと同じ */
+const freePos=m=>/diffusion-[5-9]/.test(m),chMax=()=>freePos($('#model').value)?22:6;
+const posOf=(c,m)=>freePos(m)?{x:c.x,y:c.y}:{x:near(c.x),y:near(c.y)};
+const posTxt=(c,m)=>{const q=posOf(c,m);return freePos(m)?`横${Math.round(q.x*100)}%・縦${Math.round(q.y*100)}%`:'ABCDE'[Math.round((q.x-.1)/.2)]+(Math.round((q.y-.1)/.2)+1)};
+const cleanChar=c=>({id:String(c.id||nid()),on:c.on!==false,prompt:String(c.prompt||''),uc:String(c.uc||''),x:xy(c.x),y:xy(c.y)});
 const charsOn=s=>(s.chars||[]).filter(c=>c.on&&c.prompt.trim());
 function chSum(){const n=CHARS.filter(c=>c.on&&c.prompt.trim()).length;$('#chsum').textContent=n?n+'人使用中':''}
 function drawChars(){
- const pos=$('#chpos').checked,op=(a,v)=>a.map(([n,l])=>`<option value="${n}"${n===v?' selected':''}>${l}</option>`).join('');
- $('#chlist').innerHTML=CHARS.map((c,i)=>`<div class="lib" data-ch="${esc(c.id)}"><div class="bar"><label class="inline" style="flex:1"><input type="checkbox" data-k="on"${c.on?' checked':''}>${i+1}人目</label><button class="chip bad" data-k="del">削除</button></div>
+ const pos=$('#chpos').checked,m=$('#model').value;
+ $('#chlist').innerHTML=CHARS.map((c,i)=>`<div class="lib" data-ch="${esc(c.id)}"><div class="bar"><label class="inline" style="flex:1"><input type="checkbox" data-k="on"${c.on?' checked':''}>キャラクター${i+1}</label><button class="chip" data-k="up" aria-label="順番を上へ"${i?'':' disabled'}>↑</button><button class="chip" data-k="down" aria-label="順番を下へ"${i<CHARS.length-1?'':' disabled'}>↓</button><button class="chip bad" data-k="del">削除</button></div>
  <label>プロンプト<textarea data-k="prompt" rows="2" style="min-height:60px" placeholder="girl, blue hair, school uniform, smile">${esc(c.prompt)}</textarea></label>
- <label>このキャラに出したくないもの<textarea data-k="uc" rows="1" style="min-height:42px">${esc(c.uc)}</textarea></label>
- ${pos?`<div class="row"><label>横の位置<select data-k="x">${op(PX,c.x)}</select></label><label>縦の位置<select data-k="y">${op(PY,c.y)}</select></label></div>`:''}</div>`).join('')||'<p class="mute">まだいません。</p>';
+ <label>ネガティブプロンプト<textarea data-k="uc" rows="1" style="min-height:42px">${esc(c.uc)}</textarea></label>
+ ${pos?`<div class="mute">位置：${posTxt(c,m)}</div>`:''}</div>`).join('')||'<p class="mute">まだいません。</p>';
+ $('#chposBox').hidden=!CHARS.length;$('#chposS').value=pos?'1':'';$('#chposB').hidden=!pos;
  chSum();
 }
-$('#chAdd').onclick=()=>{if(CHARS.length>=12)return toast('12人までです');const n=CHARS.length;CHARS.push(cleanChar({x:[.3,.7,.5,.1,.9][n%5]}));drawChars();persistForm()};
-$('#chpos').onchange=drawChars;
+$('#chAdd').onclick=()=>{const mx=chMax();if(CHARS.length>=mx)return toast(`このモデルは${mx}人までです`);const n=CHARS.length;CHARS.push(cleanChar({x:[.3,.7,.5,.1,.9][n%5],y:[.5,.3,.7,.1,.9][Math.floor(n/5)%5]}));drawChars();persistForm()};
+$('#chposS').onchange=()=>{$('#chpos').checked=!!$('#chposS').value;drawChars();persistForm();if($('#chpos').checked)posSheet()};
+$('#chposB').onclick=()=>posSheet();
+for(const e of['input','change'])$('#model').addEventListener(e,()=>{if(CHARS.length)drawChars()});
+/* 位置を決める画面。番号をドラッグするか、キャラを選んで置きたい場所をタップする */
+function posSheet(){
+ const list=CHARS.filter(c=>c.on);if(!list.length)return toast('使うキャラクターがいません');
+ const s=collect(),m=s.model,free=freePos(m),W=s.w||832,H=s.h||1216;let cur=list[0],drag=false;
+ const el=sheet(`<h2 style="margin-top:0">キャラクターの位置</h2><p class="mute">番号をドラッグするか、キャラクターを選んで置きたい場所をタップします。${free?'好きな場所に置けます。':'このモデルは、5×5のマス（A1〜E5）に置けます。'}</p><div id="ptabs" class="row" style="gap:6px"></div><div id="pcv" class="${free?'':'g5'}" style="aspect-ratio:${W}/${H};width:min(100%,${(48*W/H).toFixed(1)}vh)"></div><p id="ptx" role="status"></p>`);
+ const cv=el.querySelector('#pcv');cv.style.touchAction='none';
+ const draw=()=>{
+  el.querySelector('#ptabs').innerHTML=list.map(c=>`<button class="chip${c===cur?' on':''}" data-p="${esc(c.id)}" aria-pressed="${c===cur}">${CHARS.indexOf(c)+1}　${esc((c.prompt.trim()||'（空欄）').slice(0,14))}</button>`).join('');
+  cv.innerHTML=list.map(c=>{const q=posOf(c,m);return `<button class="pdot${c===cur?' on':''}" data-p="${esc(c.id)}" style="left:${q.x*100}%;top:${q.y*100}%" aria-label="キャラクター${CHARS.indexOf(c)+1}、${posTxt(c,m)}">${CHARS.indexOf(c)+1}</button>`}).join('');
+  el.querySelector('#ptx').textContent=`キャラクター${CHARS.indexOf(cur)+1}：${posTxt(cur,m)}`;
+ };
+ const put=(x,y)=>{x=xy(x);y=xy(y);cur.x=free?x:near(x);cur.y=free?y:near(y);draw()},done=()=>{drawChars();persistForm()};
+ const at=e=>{const b=cv.getBoundingClientRect();put((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)};
+ const pick=id=>{const c=list.find(x=>x.id===id);if(c)cur=c;return!!c};
+ el.querySelector('#ptabs').onclick=e=>{const b=e.target.closest('[data-p]');if(b){pick(b.dataset.p);draw()}};
+ cv.onpointerdown=e=>{e.preventDefault();const b=e.target.closest('[data-p]');drag=true;cv.setPointerCapture(e.pointerId);if(b){pick(b.dataset.p);draw()}else at(e)};
+ cv.onpointermove=e=>{if(drag)at(e)};
+ cv.onpointerup=cv.onpointercancel=()=>{if(drag){drag=false;done()}};
+ cv.onkeydown=e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key],b=e.target.closest('[data-p]');if(!d||!b)return;e.preventDefault();pick(b.dataset.p);const k=free?.02:.2,q=posOf(cur,m);put(q.x+d[0]*k,q.y+d[1]*k);done();cv.querySelector('.pdot.on').focus()};
+ draw();
+}
 $('#chlist').addEventListener('input',e=>{const d=e.target.closest('[data-ch]'),k=e.target.dataset.k,c=d&&CHARS.find(x=>x.id===d.dataset.ch);if(!c||!k)return;
  if(k==='on')c.on=e.target.checked;else if(k==='x'||k==='y')c[k]=+e.target.value;else c[k]=e.target.value;chSum()});
-$('#chlist').addEventListener('click',e=>{if(e.target.dataset.k!=='del')return;const id=e.target.closest('[data-ch]').dataset.ch,c=CHARS.find(x=>x.id===id);
+$('#chlist').addEventListener('click',e=>{const mv={up:-1,down:1}[e.target.dataset.k];
+ if(mv){const i=CHARS.findIndex(x=>x.id===e.target.closest('[data-ch]').dataset.ch),j=i+mv;if(CHARS[j]){[CHARS[i],CHARS[j]]=[CHARS[j],CHARS[i]];drawChars();persistForm()}return}
+ if(e.target.dataset.k!=='del')return;const id=e.target.closest('[data-ch]').dataset.ch,c=CHARS.find(x=>x.id===id);
  if(c.prompt.trim()&&!confirm('このキャラを削除しますか？'))return;CHARS=CHARS.filter(x=>x!==c);drawChars();persistForm()});
 
 /* ---------- 画像から生成（img2img） ---------- */
@@ -1322,7 +1357,7 @@ function openView(rec,after,list){
  ${L.length>1?`<div class="vnav"><button data-a="prev" aria-label="前の画像"${li<1?' disabled':''}>←</button><span class="mute">${li+1} / ${L.length}</span><button data-a="next" aria-label="次の画像"${li>=L.length-1?' disabled':''}>→</button></div>`:''}
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
- <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブ</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラ別プロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">${i+1}人目</p><pre>${esc(c.prompt)}${c.uc?'\n\n出さない：'+esc(c.uc):''}</pre>`).join('')}`:''}
+ <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre><h2>ネガティブプロンプト</h2><pre>${esc(s.negative)}</pre>${(s.chars||[]).length?`<h2>キャラクタープロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">キャラクター${i+1}</p><pre>${esc(c.prompt)}${c.uc?'\n\nネガティブプロンプト：'+esc(c.uc):''}</pre>`).join('')}`:''}
  <p class="mute">${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
@@ -1527,8 +1562,8 @@ function drawMed(){
  const e=$('#medit'),m=MED;e.hidden=!m;if(!m){e.innerHTML='';return}
  e.innerHTML=`<b>${m.isNew?'マクロを作る':'マクロを編集'}</b>${field('マクロの名前','name',m.name)}
  <label>元のプロンプト（空欄なら「生成」タブの内容を使う）<textarea name="prompt" placeholder="1girl, 【表情】, 【ポーズ】, night">${esc(m.prompt)}</textarea></label>
- <p class="mute" style="margin:0">【リスト名】と書いた場所に、リストの中身が入ります（キャラ別プロンプトの中でも使えます）。書かなければ「入れる先」の最後に足します。</p>
- <p class="mute" style="margin:0">「1人目」などを選ぶと、「生成」タブのキャラ別プロンプトの、その番号のキャラに入ります。まだいないキャラは自動で作ります。</p>
+ <p class="mute" style="margin:0">【リスト名】と書いた場所に、リストの中身が入ります（キャラクタープロンプトの中でも使えます）。書かなければ「入れる先」の最後に足します。</p>
+ <p class="mute" style="margin:0">「1人目」などを選ぶと、「生成」タブのキャラクタープロンプトの、その番号のキャラに入ります。まだいないキャラは自動で作ります。</p>
  ${m.lists.map((l,i)=>`<div class="col" data-l="${i}" style="border-top:1px solid var(--line);padding-top:8px"><div class="row"><label>リスト名<input value="${esc(l.name)}"></label><button data-e="rm" data-i="${i}" class="bad">リストを外す</button></div><label>入れる先<select data-to>${[0,1,2,3,4,5,6].map(t=>`<option value="${t}"${t===(l.to||0)?' selected':''}>${toName(t)}</option>`).join('')}</select></label><label>中身（1行に1つ）<textarea placeholder="smile&#10;crying&#10;angry">${esc(l.raw)}</textarea></label></div>`).join('')}
  <div class="row"><button data-e="add">リストを追加</button></div>
  ${pick('選び方','mode',m.mode,MODES)}
@@ -1647,8 +1682,8 @@ async function runChain(list,fresh){
 /* ---------- 項目の説明（「？」） ---------- */
 // [項目名, ひとことで, [[値, 説明]…], 迷ったら]
 const HELP={
- negative:['ネガティブ','絵に出てほしくないものを書く欄です。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
- mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラ別プロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['節約','V5 Fullの節約モードです（英語名はMedium）。Opus残量とAnlasの消費が約42%少なくなります。下見や大量生成向き']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
+ negative:['ネガティブプロンプト','絵に出てほしくないものを書く欄です。NovelAIの「除外したい要素」と同じです。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
+ mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラクタープロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['節約','V5 Fullの節約モードです（英語名はMedium）。Opus残量とAnlasの消費が約42%少なくなります。下見や大量生成向き']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
  size:['サイズ','絵の縦横の大きさです。名前と大きさはNovelAIの画面と同じです。形によって、出やすい構図も変わります。',[['縦','1人の立ち絵や全身向き'],['横','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['普通','いちばん使いやすい大きさ。28ステップ以下なら、Opusの無料分で作れます'],['大・壁紙','細かく描けますが、OpusでもAnlasを使います。体が伸びるなど、崩れることも増えます'],['小','細部は粗くなります。構図の下見向き']],'普通・縦（832×1216）。大きくしたいときは、普通で気に入った絵を選んでから「高解像度化」する方法もあります。'],
  steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。V5 Full（節約）では選べません。'],
  scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
@@ -1921,7 +1956,7 @@ $('#phBtn').onclick=()=>{
  snap();const el=sheet('<h2 style="margin-top:0">プロンプトの履歴</h2><div id="phl" class="col"></div>');
  const now=phKey({prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),chars:CHARS}),cut=a=>a.slice(0,12).map(esc).join(', ')+(a.length>12?` ほか${a.length-12}個`:'');
  el.querySelector('#phl').innerHTML=(PHIST.map((p,i)=>{const cur=phKey(p)===now,[x,y]=phDiff(p);
-  return `<div class="lib"><div class="mute">${new Date(p.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}${cur?'・<b>今の内容</b>':''}</div><pre>${esc(p.prompt)}${(p.chars||[]).filter(c=>c.on&&c.prompt.trim()).map((c,j)=>`\n［${j+1}人目］${esc(c.prompt)}`).join('')}</pre>${cur?'':`<div class="mute">${x.length?`<span style="color:var(--good)">戻すと増える：${cut(x)}</span><br>`:''}${y.length?`<span style="color:var(--bad)">戻すと消える：${cut(y)}</span>`:''}${!x.length&&!y.length?'違い：ネガティブか、並び順だけ':''}</div><div class="row"><button class="pri" data-ph="${i}">この内容に戻す</button><button data-pc="${i}">コピー</button></div>`}</div>`}).join('')||'<p class="mute">まだありません。プロンプトを書き換えたり生成したりすると、自動で残ります。</p>')+(PHIST.length?'<div class="row"><button class="bad" id="phclr">履歴をすべて消す</button></div>':'');
+  return `<div class="lib"><div class="mute">${new Date(p.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}${cur?'・<b>今の内容</b>':''}</div><pre>${esc(p.prompt)}${(p.chars||[]).filter(c=>c.on&&c.prompt.trim()).map((c,j)=>`\n［キャラクター${j+1}］${esc(c.prompt)}`).join('')}</pre>${cur?'':`<div class="mute">${x.length?`<span style="color:var(--good)">戻すと増える：${cut(x)}</span><br>`:''}${y.length?`<span style="color:var(--bad)">戻すと消える：${cut(y)}</span>`:''}${!x.length&&!y.length?'違い：ネガティブか、並び順だけ':''}</div><div class="row"><button class="pri" data-ph="${i}">この内容に戻す</button><button data-pc="${i}">コピー</button></div>`}</div>`}).join('')||'<p class="mute">まだありません。プロンプトを書き換えたり生成したりすると、自動で残ります。</p>')+(PHIST.length?'<div class="row"><button class="bad" id="phclr">履歴をすべて消す</button></div>':'');
  el.onclick=e=>{const d=e.target.dataset;
   if(d.pc)return copy(PHIST[+d.pc].prompt);
   if(e.target.id==='phclr'){if(confirm('プロンプトの履歴をすべて消しますか？（画像は消えません）')){PHIST=[];LS.set('phist',PHIST);closeSheet()}return}
