@@ -1761,21 +1761,23 @@ $('#phBtn').onclick=()=>{
 };
 
 /* ---------- スライドショー ---------- */
-const SHDEF={sec:4,fx:'fade',dur:.8,order:'list',loop:true,fit:'contain',pan:false,favOnly:false,tap:'ui',info:false,bg:'#000000'};
+const SHDEF={sec:4,fx:'fade',dur:.8,order:'list',loop:true,until:false,fit:'contain',pan:false,favOnly:false,tap:'ui',info:false,bg:'#000000'};
 const SHFX=[['fade','フェード'],['slide','横にスライド'],['up','下からスライド'],['zoom','ズームしながらフェード'],['blur','ぼかしながらフェード'],['wipe','横から切り替え'],['rand','毎回ランダム'],['none','なし（すぐ切り替え）']];
 let SHS={...SHDEF,...LS.get('show',{})},SH=null;
 function dlRec(r){const a=document.createElement('a'),u=URL.createObjectURL(r.blob);a.href=u;a.download=fileName(r);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
-function shOrder(all,cur){
+/* done は始めた時点で保存済みだった画像。流している間に保存した画像では終わらせない */
+function shOrder(all,cur,start,done){
+ all=all.slice();if(SHS.order==='rev')all.reverse();
+ if(SHS.until){const a=Math.max(0,all.findIndex(r=>start&&r.id===start.id)),b=all.findIndex((r,i)=>i>a&&done.has(r.id));all=all.slice(a,b<0?undefined:b+1)}
  let l=SHS.favOnly?all.filter(r=>r.fav):all.slice();if(!l.length)l=all.slice();
- if(SHS.order==='rev')l.reverse();
  if(SHS.order==='rand'){for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}const k=l.findIndex(r=>cur&&r.id===cur.id);if(k>0)[l[0],l[k]]=[l[k],l[0]]}
  return l;
 }
 async function shWake(){try{if(SH&&!SH.lock)SH.lock=await navigator.wakeLock.request('screen').then(l=>{l.addEventListener('release',()=>{if(SH)SH.lock=null});if(!SH)l.release();return l})}catch(e){}}
 function openShow(all,rec,back){
  all=all.filter(Boolean);if(!all.length)return toast('画像がありません');
- const list=shOrder(all,rec);
- SH={all,list,i:Math.max(0,list.findIndex(r=>rec&&r.id===rec.id)),back,play:true,seq:0,layer:null,queue:new Map(all.filter(r=>r.want).map(r=>[r.id,r])),t:0,lock:null};
+ const done=new Set(all.filter(r=>r.saved).map(r=>r.id)),list=shOrder(all,rec,rec,done);
+ SH={all,list,done,start:rec,i:Math.max(0,list.findIndex(r=>rec&&r.id===rec.id)),back,play:true,seq:0,layer:null,queue:new Map(all.filter(r=>r.want).map(r=>[r.id,r])),t:0,lock:null};
  const s=$('#show');
  s.innerHTML=`<div id="shst"></div><div id="shinfo" hidden></div><div id="shbadge" role="status" hidden></div>
  <div class="shui shtop"><button data-h="close">閉じる</button><span id="shn"></span><button data-h="set">設定</button></div>
@@ -1788,7 +1790,7 @@ function openShow(all,rec,back){
 function shUi(on){if(!SH)return;clearTimeout(SH.ut);$('#show').classList.toggle('ui',on);if(on)SH.ut=setTimeout(()=>shUi(false),3500)}
 async function shGo(i,dir=1,first){
  if(!SH)return;const me=SH,n=++me.seq,len=me.list.length;clearTimeout(me.t);
- if(i>=len){if(!SHS.loop){me.play=false;shPlay();return toast('最後の画像です')}if(SHS.order==='rand'){const last=me.list[len-1];me.list=shOrder(me.all,null);if(len>1&&me.list[0]===last)me.list.push(me.list.shift())}i=0}
+ if(i>=len){if(!SHS.loop){me.play=false;shPlay();return toast(SHS.until&&me.done.has(me.list[len-1].id)?'保存済みの画像まで来ました':'最後の画像です')}if(SHS.order==='rand'){const last=me.list[len-1];me.list=shOrder(me.all,null,me.start,me.done);if(len>1&&me.list[0]===last)me.list.push(me.list.shift())}i=0}
  if(i<0)i=me.list.length-1;
  const rec=me.list[i],im=new Image(),u=URL.createObjectURL(rec.blob);im.src=u;im.alt='生成画像';im.draggable=false;
  try{await im.decode()}catch(e){}
@@ -1834,10 +1836,10 @@ function showSettings(){
  ${sl('fit','画像の大きさ',[['contain','全体を表示'],['cover','画面いっぱい（端が切れます）']])}
  ${sl('bg','背景の色',[['#000000','黒'],['#808080','グレー'],['#ffffff','白']])}
  ${sl('tap','画面をタップしたとき',[['ui','操作ボタンを出す・隠す'],['save','今の画像を保存する'],['play','一時停止・再生']])}
- ${ck('pan','表示中にゆっくり拡大する')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('info','プロンプトを表示する')}
+ ${ck('pan','表示中にゆっくり拡大する')}${ck('until','保存済みの画像まで来たら終わりにする')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('info','プロンプトを表示する')}
  <div class="row"><button id="shreset">初期設定に戻す</button></div></div>`);
  const ap=k=>{LS.set('show',SHS);if(!SH)return;$('#show').style.background=SHS.bg;
-  if(k==='order'||k==='favOnly'||!k){if(SHS.favOnly&&!SH.all.some(r=>r.fav))toast('♥の画像がないため、すべて流します');SH.list=shOrder(SH.all,SH.rec);const j=SH.list.findIndex(r=>r.id===SH.rec.id);SH.i=j;$('#shn').textContent=`${Math.max(0,j)+1} / ${SH.list.length}`}
+  if(k==='order'||k==='favOnly'||k==='until'||!k){if(k==='until')SH.start=SH.rec;if(SHS.favOnly&&!SH.all.some(r=>r.fav))toast('♥の画像がないため、すべて流します');SH.list=shOrder(SH.all,SH.rec,SH.start,SH.done);const j=SH.list.findIndex(r=>r.id===SH.rec.id);SH.i=j;$('#shn').textContent=`${Math.max(0,j)+1} / ${SH.list.length}`}
   if(k==='fit'||!k)$('#shst').querySelectorAll('img').forEach(x=>x.style.objectFit=SHS.fit);
   shMark();shTimer()};
  const on=e=>{const k=e.target.dataset.s;if(!k)return;SHS[k]=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value;const o=el.querySelector(`[data-o="${k}"]`);if(o)o.textContent=SHS[k]+'秒';ap(k)};
