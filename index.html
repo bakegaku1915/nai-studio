@@ -76,6 +76,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
 .vb img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--line);flex:0 0 auto}
 .vb b{font-variant-numeric:tabular-nums}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);min-height:32px}
+#pbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;overflow:auto}#pbox>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:520px}#pbox textarea{width:100%;font-size:16px}
 .txt-tools{display:flex;gap:6px;justify-content:flex-end}
 .txt-tools.sg>[data-txt]{display:none}
 .sug{display:none}.sg .sug{display:flex;flex:1;gap:6px;overflow-x:auto;min-width:0;padding-bottom:2px}
@@ -2173,11 +2174,27 @@ document.addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')e.targe
 /* カーソルの位置に入れる（選んでいる文字があれば置き換える）。一度も触っていない欄では、最後にタグとして足す */
 async function pasteTo(a){
  if(a.disabled||a.readOnly)return toast('この欄は今は変えられません');
- let x;try{x=await navigator.clipboard.readText()}catch(e){return toast('貼り付けが許可されませんでした。欄を長押しして「ペースト」を選んでください')}
+ const s=a.selectionStart,n=a.selectionEnd;
+ let x;try{x=await navigator.clipboard.readText()}catch(e){return pasteBox(a,s,n)}
  if(!x)return toast('コピーした文字がありません');
- snap();let s=a.selectionStart,n=a.selectionEnd;
+ putText(a,x,s,n);
+}
+function putText(a,x,s,n){
+ snap();
  if(!a.dataset.foc){s=n=a.value.length;if(a.value.trim()&&!/[,、\n]\s*$/.test(a.value))x=', '+x}
  a.setRangeText(x,s,n,'end');a.dispatchEvent(new Event('input',{bubbles:true}));toast('貼り付けました');
+}
+/* iPhoneなどで読み取りが断られたとき用。長押しのペーストは許可がいらないので、大きな枠で受けて元の欄に入れる。
+   元の欄が #sheet の中にあることもあるため、#sheet は使わず別に重ねる */
+function pasteBox(a,s,n){
+ $('#pbox')?.remove();
+ const d=document.createElement('div');d.id='pbox';
+ d.innerHTML='<div><h2 style="margin-top:0">ここに貼り付け</h2><p>下の枠を長押しして「ペースト」を押すと、元の欄に入ります。</p><textarea data-tools="1" rows="5" aria-label="貼り付け用の枠" placeholder="ここを長押し →「ペースト」"></textarea><div class="row" style="margin-top:14px"><button type="button">閉じる</button></div></div>';
+ const t=d.querySelector('textarea'),put=x=>{d.remove();if(x)putText(a,x,s,n);else toast('コピーした文字がありません')};
+ t.addEventListener('paste',e=>{e.preventDefault();e.stopPropagation();put(e.clipboardData.getData('text/plain'))});
+ d.querySelector('button').onclick=()=>d.remove();
+ d.onclick=e=>{if(e.target===d)d.remove()};
+ document.body.append(d);t.focus();
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest&&e.target.closest('[data-txt]');if(!b)return;
