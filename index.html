@@ -281,9 +281,11 @@ function syncModel(){const m=$('#model').value.trim(),o=[...$('#mpick').options]
 $('#mpick').addEventListener('change',()=>{if($('#mpick').value){$('#model').value=$('#mpick').value;$('#model').dispatchEvent(new Event('input',{bubbles:true}));$('#model').dispatchEvent(new Event('change',{bubbles:true}))}else $('#model').focus()});
 $('#model').addEventListener('input',syncModel);
 /* native はNovelAIでもV3だけの選択肢。V4以降では出さず、選ばれていたら karras に戻す */
-const isEco=m=>/diffusion-5.*-medium/.test(m);   // V5 Full（節約）。再調整とノイズスケジュールの設定がない
+const isEco=m=>/diffusion-5.*-medium/.test(m);   // V5 Full（節約）
+/* 節約はNovelAIでもステップ・サンプラー・再調整・ノイズスケジュールを選べない。画面に残った値は使わず、決まった値にする */
+const eff=s=>isEco(s.model)?{...s,steps:23,sampler:'k_euler_ancestral',rescale:0,noise_schedule:'karras'}:s;
 function syncNoise(m){
- $('#rescale').closest('.sl').hidden=$('#noise').closest('label').hidden=isEco(m);
+ for(const k of['steps','rescale','sampler','noise'])$('#'+k).closest('.sl,label').hidden=isEco(m);
  const n=$('#noise'),o=[...n.options].find(x=>x.value==='native'),ok=!/diffusion-[4-9]/.test(m);
  if(ok&&!o)n.add(new Option('native（V3用）','native'));
  if(!ok&&o){const on=n.value==='native';o.remove();if(on)n.value='karras'}
@@ -336,8 +338,9 @@ function apiUrl(kind,path){
 }
 class ApiError extends Error{constructor(status,text){super('HTTP '+status);this.status=status;this.text=text||''}}
 function buildBody(s,seed,extra){
+ s=eff(s);
  const v4=/diffusion-[4-9]/.test(s.model),action=s.inpaint?'infill':s.i2i?'img2img':'generate';
- const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:isEco(s.model)||v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:isEco(s.model)?0:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!s.quality,seed,negative_prompt:s.negative,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
  if(action==='img2img')p.extra_noise_seed=seed;
  if(v4){
   const ch=charsOn(s),coords=!!s.coords&&ch.length>0,ctr=c=>coords?{x:c.x,y:c.y}:{x:.5,y:.5},cap=k=>ch.map(c=>({char_caption:c[k].trim(),centers:[ctr(c)]}));
@@ -960,6 +963,7 @@ const inpModel=m=>({'nai-diffusion-5-curated':'nai-diffusion-4-5-curated-inpaint
 /* ---------- 消費Anlasの目安 ---------- */
 // NovelAI画面の計算式（公開ライブラリの解析結果）による目安。元画像を使う生成は無料枠の対象外として数える
 function costOf(s){
+ s=eff(s);
  let x={};try{x=extraOf(s)}catch(e){}
  const w=+(x.width||s.w),h=+(x.height||s.h),steps=+(x.steps||s.steps),area=w*h,v5=/diffusion-5/.test(s.model),med=/medium/.test(s.model);
  let c=2.951823174884865e-6*area+5.753298233447344e-7*area*(med?23:steps);c=(med?c/1.75:Math.ceil(c))*(v5?1.5:1);
@@ -1105,8 +1109,9 @@ async function makeThumb(blob){
  return new Promise(r=>c.toBlob(r,'image/jpeg',.8));
 }
 async function keepRec(blob,s,seed,label){
+ s=eff(s);
  const rec={id:nid(),createdAt:Date.now(),blob,thumb:null,fav:false,label:label||'',
-  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:isEco(s.model)?0:+s.rescale||0,sampler:s.sampler,noise_schedule:isEco(s.model)?'karras':s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.grp?{grp:s.grp}:{})}};
+  settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,quality:s.quality,seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.grp?{grp:s.grp}:{})}};
  try{rec.thumb=await makeThumb(blob)}catch(e){}
  try{await dbPut(rec);prune()}catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
@@ -1565,7 +1570,7 @@ $('#mlist').onclick=e=>{
 };
 /* 実行前の確認。問題があれば err、Anlasなどの注意は warn に入る */
 function mPrep(m){
- const s={...(m.s||collect()),count:1},base=m.prompt||s.prompt,total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total,warn=[];
+ const s=eff({...(m.s||collect()),count:1}),base=m.prompt||s.prompt,total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total,warn=[];
  const bad=[...[base,...(s.chars||[]).filter(c=>c.on).flatMap(c=>[c.prompt,c.uc])].join('\n').matchAll(/【([^】]+)】/g)].find(x=>!m.lists.some(l=>l.name===x[1].trim()));
  if(bad)return{err:'「'+bad[1]+'」というリストがありません'};
  const err=check({...s,...mApply(m,base,s.chars,mPicks(m,0))});if(err)return{err};
@@ -1582,7 +1587,7 @@ function askMacro(m){
  const from=mid?m.pos:0,n=f=>Math.min(m.max,total-f),ex=mApply(m,base,s.chars,mPicks(m,from));
  const el=sheet(`<h2 style="margin-top:0">${esc(m.name)}</h2><p><b>${n(from)}枚を生成します</b>${m.mode==='rand'?'':`（全${total.toLocaleString('ja-JP')}枚のうち ${from+1}〜${from+n(from)}枚目）`}</p>
  <p class="mute">1枚目の例：</p><pre>${esc(ex.prompt)}${ex.chars.map((c,i)=>c.on&&c.prompt.trim()?`\n\n［${i+1}人目］${esc(c.prompt)}`:'').join('')}</pre>
- <p class="mute">${esc(s.model)}・${s.w}×${s.h}・${s.steps}ステップ・${m.wait}秒間隔。終わるまでこの画面を開いたままにしてください。</p>
+ <p class="mute">${esc(mdlName(s.model))}・${s.w}×${s.h}・${s.steps}ステップ・${m.wait}秒間隔。終わるまでこの画面を開いたままにしてください。</p>
  <p class="mute">${costText(s,n(from))}</p>
  ${warn.map(t=>`<p style="color:var(--bad)">${t}</p>`).join('')}
  <div class="row"><button class="pri" data-go="${from}">${mid?'続きから始める':'始める'}</button>${mid?'<button data-go="0">最初から</button>':''}</div>`);
@@ -1645,10 +1650,10 @@ const HELP={
  negative:['ネガティブ','絵に出てほしくないものを書く欄です。',[['よく書くもの','lowres（低画質）、bad anatomy（体の崩れ）、bad hands（手の崩れ）、watermark（透かし）など'],['書きすぎに注意','長く書くほど良くなるわけではありません。必要な絵柄や色まで消えてしまうことがあります']],'初期の内容のままで始めて、余計なものが出たときだけ足します。'],
  mpick:['モデル','絵を描くAIの種類です。同じプロンプトでも、モデルが違うと絵柄や得意なことが変わります。',[['数字（V5・V4.5・V4・V3）','大きいほど新しいモデルです。キャラ別プロンプトはV4以降、キャラクター参照はV4.5とV5で使えます'],['Full','幅広い絵を学習した版です。描けるものが多いぶん、意図しない内容が出ることもあります'],['Curated','学習する絵を選んだ版です。過激な内容が出にくくなっています'],['節約','V5 Fullの節約モードです（英語名はMedium）。Opus残量とAnlasの消費が約42%少なくなります。下見や大量生成向き']],'V4.5 FullかV5 Full。V5は、Opusでも生成残量を使います。'],
  size:['サイズ','絵の縦横の大きさです。名前と大きさはNovelAIの画面と同じです。形によって、出やすい構図も変わります。',[['縦','1人の立ち絵や全身向き'],['横','背景を見せたい絵、寝転んだ姿、2人以上の絵向き'],['正方形','顔や上半身のアップ、アイコン向き'],['普通','いちばん使いやすい大きさ。28ステップ以下なら、Opusの無料分で作れます'],['大・壁紙','細かく描けますが、OpusでもAnlasを使います。体が伸びるなど、崩れることも増えます'],['小','細部は粗くなります。構図の下見向き']],'普通・縦（832×1216）。大きくしたいときは、普通で気に入った絵を選んでから「高解像度化」する方法もあります。'],
- steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。'],
+ steps:['ステップ','ノイズから絵に仕上げるまでの、描き直しの回数です。',[['20前後','速く、消費も少なめ。下見向き'],['23〜28','普段使いに十分な仕上がり'],['29以上','違いは小さくなっていきます。OpusでもAnlasを使います']],'28。Opusの無料分で使える上限です。V5 Full（節約）では選べません。'],
  scale:['CFG（プロンプトガイダンス）','プロンプトにどれだけ忠実に描くかの強さです。',[['低い（3〜4）','AIの自由度が高く、柔らかい絵になりやすい。指示を無視することもあります'],['5〜6','忠実さと自然さのバランスが良い範囲。NovelAI公式もV3以降でこのあたりをすすめています'],['高い（8以上）','指示に忠実で、くっきりします。色やコントラストがきつくなったり、崩れたりしやすくなります']],'5から始めて、指示が効かなければ0.5ずつ上げます。'],
  rescale:['プロンプトガイダンスの再調整','CFGを上げたときに、色が濃すぎたりコントラストがきつくなったりするのを抑える数値です。',[['0','補正なし'],['0.2〜0.4','色のきつさを抑えたいときの、最初の目安'],['1に近い','補正が強く、色がくすんだり、のっぺりしたりしやすい']],'0。CFGが低めなら、0のままでも困らないことが多いです。V5 Full（節約）では使えません。'],
- sampler:['サンプラー','ノイズを消して絵にしていく「手順」の違いです。上手い下手というより、仕上がりのクセが変わります。',[['Euler Ancestral','定番。途中で少しノイズを足しながら描くので、変化に富んだ絵になります。ステップ数を変えると構図も変わりやすい'],['DPM++ 2M','くっきりめで安定。少ないステップでもまとまりやすい'],['DPM++ 2S Ancestral','細部を描き込みやすい。途中でノイズを足すので、変化も出ます'],['DPM++ 2M SDE','くっきりめで、少ないステップでもまとまりやすい。DPM++ 2Mに、途中でノイズを足す動きを加えた版です'],['DPM++ SDE','描き込みが濃く、質感が出やすい。途中でノイズを足します'],['Euler','素直で安定。柔らかめの仕上がり。ステップ数を変えても構図が変わりにくい'],['DDIM（V3用）','V3用の古い方式。V4以降では選ばないでください']],'Euler Ancestral。NovelAI公式は、これとDPM++ 2Mをすすめています。'],
+ sampler:['サンプラー','ノイズを消して絵にしていく「手順」の違いです。上手い下手というより、仕上がりのクセが変わります。',[['Euler Ancestral','定番。途中で少しノイズを足しながら描くので、変化に富んだ絵になります。ステップ数を変えると構図も変わりやすい'],['DPM++ 2M','くっきりめで安定。少ないステップでもまとまりやすい'],['DPM++ 2S Ancestral','細部を描き込みやすい。途中でノイズを足すので、変化も出ます'],['DPM++ 2M SDE','くっきりめで、少ないステップでもまとまりやすい。DPM++ 2Mに、途中でノイズを足す動きを加えた版です'],['DPM++ SDE','描き込みが濃く、質感が出やすい。途中でノイズを足します'],['Euler','素直で安定。柔らかめの仕上がり。ステップ数を変えても構図が変わりにくい'],['DDIM（V3用）','V3用の古い方式。V4以降では選ばないでください']],'Euler Ancestral。NovelAI公式は、これとDPM++ 2Mをすすめています。V5 Full（節約）では選べません。'],
  noise:['ノイズスケジュール','ノイズを「どの段階で、どれくらい」減らすかの配分です。サンプラーほど大きな違いは出ません。',[['karras','定番。NovelAI公式によると、体を描くのが得意です'],['exponential','karrasに似ています。公式によると、DPM++ 2Mのようなサンプラーと相性が良い配分です'],['polyexponential','公式によると、手や指などの細部が得意です'],['native（V3用）','V3だけで選べる古い配分です。V4以降のモデルでは一覧に出ません']],'karras。手や指の崩れが気になるときは、polyexponentialも試す価値があります。V5 Full（節約）では選べません。'],
  seed:['シード','絵の出発点になるノイズの番号です。',[['同じ番号','ほかの設定も同じなら、ほぼ同じ絵になります。プロンプトを少しだけ変えて比べたいときに便利です'],['違う番号','同じプロンプトでも、構図やポーズが変わります'],['「毎回ランダム」をオン','ここに入れた番号は使わず、毎回違う絵になります']],'普段はランダム。気に入った絵を少し直したいときだけ、その絵のシードに固定します。'],
  quality:['画質タグの自動追加','きれいに仕上げるためのタグ（best qualityなど）を、NovelAIが自動で足します。',[['オン','手軽に仕上がりが安定します。絵柄は少し「きれいめ」に寄ります'],['オフ','自分で書いたタグだけで描きます。画風にこだわるとき向き']],'オン。自分で画質タグを書いているなら、重複するのでオフでもかまいません。']
@@ -1710,6 +1715,7 @@ function opusFull(){
 }
 /* 今の設定がOpus残量の対象なら、あと何枚か。対象外は null */
 function opusNow(s){
+ s=eff(s);
  let x={};try{x=extraOf(s)}catch(e){}
  const w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||s.steps);
  return/diffusion-[5-9]/.test(s.model)&&w*h<=1048576&&st<=28&&!s.i2i&&!s.inpaint?opusCount(w,h,st,/medium/.test(s.model)):null;
