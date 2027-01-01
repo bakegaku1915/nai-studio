@@ -2019,17 +2019,28 @@ function go(t){
 }
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};
 
-/* ---------- 入力欄の「全選択」「コピー」（長押しメニューに全選択が出ない端末用。後から出る入力欄にも付ける） ---------- */
+/* ---------- 入力欄の「全選択」「コピー」「ペースト」（長押しメニューに全選択が出ない端末用。後から出る入力欄にも付ける） ---------- */
 function addTextTools(){
  for(const a of document.querySelectorAll('textarea:not([data-tools])')){
   a.dataset.tools='1';
-  a.insertAdjacentHTML('afterend','<span class="txt-tools"><button type="button" class="chip" data-txt="all">全選択</button><button type="button" class="chip" data-txt="copy">コピー</button></span>');
+  a.insertAdjacentHTML('afterend','<span class="txt-tools"><button type="button" class="chip" data-txt="all">全選択</button><button type="button" class="chip" data-txt="copy">コピー</button><button type="button" class="chip" data-txt="paste">ペースト</button></span>');
  }
+}
+document.addEventListener('focusin',e=>{if(e.target.tagName==='TEXTAREA')e.target.dataset.foc='1'});
+/* カーソルの位置に入れる（選んでいる文字があれば置き換える）。一度も触っていない欄では、最後にタグとして足す */
+async function pasteTo(a){
+ if(a.disabled||a.readOnly)return toast('この欄は今は変えられません');
+ let x;try{x=await navigator.clipboard.readText()}catch(e){return toast('貼り付けが許可されませんでした。欄を長押しして「ペースト」を選んでください')}
+ if(!x)return toast('コピーした文字がありません');
+ snap();let s=a.selectionStart,n=a.selectionEnd;
+ if(!a.dataset.foc){s=n=a.value.length;if(a.value.trim()&&!/[,、\n]\s*$/.test(a.value))x=', '+x}
+ a.setRangeText(x,s,n,'end');a.dispatchEvent(new Event('input',{bubbles:true}));toast('貼り付けました');
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest&&e.target.closest('[data-txt]');if(!b)return;
  e.preventDefault();e.stopPropagation();
  const a=b.parentElement.previousElementSibling;
+ if(b.dataset.txt==='paste'){pasteTo(a);return}
  if(!a.value){toast('文字が入っていません');return}
  if(b.dataset.txt==='copy'){copy(a.value);return}
  a.focus();a.setSelectionRange(0,a.value.length);
