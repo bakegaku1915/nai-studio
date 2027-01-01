@@ -631,12 +631,12 @@ function tokEst(s){
  let n=0;for(const x of t.match(/[A-Za-z0-9']+|[^\sA-Za-z0-9']/g)||[])n+=/^[A-Za-z0-9']+$/.test(x)?Math.max(1,Math.ceil(x.length/6)):1;
  return n;
 }
-/* 上限はNovelAI公式の数字。V4・V4.5はキャラクターの分も合計で数える。自動で足す文字も含める。数は目安 */
+/* タグ数は、自分で書いた分だけを数える。上限はNovelAI公式の数字。V4・V4.5はキャラクターの分も合計で数える。自動で足す文字も含める。数は目安 */
 const tokMax=m=>/5-curated/.test(m)&&!/4-5/.test(m)?703:/diffusion-5/.test(m)?1471:/diffusion-4/.test(m)?512:225;
 function tokens(){
  const s=eff(collect()),mx=tokMax(s.model),ch=/diffusion-4/.test(s.model)?charsOn(s):[];
- const put=(id,txt)=>{const n=tokEst(txt),e=$(id),o=n>mx;e.textContent=`約${n.toLocaleString('ja-JP')} / ${mx.toLocaleString('ja-JP')} トークン${o?'（超過）':''}`;e.classList.toggle('tover',o)};
- put('#tp',[fullPrompt(s),...ch.map(c=>c.prompt)].join(' '));put('#tn',[fullNeg(s),...ch.map(c=>c.uc)].join(' '));
+ const put=(id,txt,own)=>{const k=words(own||'').filter(w=>normTag(w)).length;const n=tokEst(txt),e=$(id),o=n>mx;e.textContent=`${k}タグ・約${n.toLocaleString('ja-JP')} / ${mx.toLocaleString('ja-JP')} トークン${o?'（超過）':''}`;e.classList.toggle('tover',o)};
+ put('#tp',[fullPrompt(s),...ch.map(c=>c.prompt)].join(' '),s.prompt);put('#tn',[fullNeg(s),...ch.map(c=>c.uc)].join(' '),s.negative);
 }
 $('#prompt').addEventListener('input',tokens);$('#negative').addEventListener('input',tokens);
 $('#cv').onclick=()=>{
