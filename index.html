@@ -101,6 +101,10 @@ button.done{color:var(--good);border-color:var(--good)}
 #view #vgrp img{width:64px;height:84px;object-fit:cover;border-radius:5px;margin:0}
 .vnav{display:flex;align-items:center;justify-content:center;gap:16px;max-width:640px;margin:0 auto 10px}
 [hidden]{display:none!important}
+.sl{display:flex;flex-direction:column;gap:2px;min-width:0}
+.sl .num{width:76px;flex:0 0 auto;text-align:center;font-weight:700;padding:6px 4px;-moz-appearance:textfield;appearance:textfield}
+.sl .num::-webkit-inner-spin-button,.sl .num::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.sl input[type=range]{padding:0;min-height:34px;touch-action:pan-y}
 .q{min-height:0;width:24px;height:24px;padding:0;margin:-3px 0 -3px 6px;border-radius:50%;font-size:12px;line-height:1;color:var(--accent);position:relative;flex:0 0 auto;vertical-align:middle}
 .q::after{content:"";position:absolute;inset:-9px}
 .hp{margin:0}.hp dt{font-weight:700;margin-top:10px;overflow-wrap:anywhere}.hp dd{margin:2px 0 0}
@@ -132,11 +136,9 @@ button.done{color:var(--good);border-color:var(--good)}
   <label>サイズ<select id="size"><option value="832x1216">832×1216（縦）</option><option value="1216x832">1216×832（横）</option><option value="1024x1024">1024×1024</option><option value="640x640">640×640（小さめ）</option><option value="704x1472">704×1472（縦長）</option><option value="custom">自分で指定</option></select></label>
  </div>
  <div class="row" id="custom" hidden><label>幅<input id="cw" type="number" inputmode="numeric" step="64" min="64"></label><label>高さ<input id="ch" type="number" inputmode="numeric" step="64" min="64"></label></div>
- <div class="row">
-  <label>ステップ<input id="steps" type="number" inputmode="numeric" min="1" max="50"></label>
-  <label>CFG（scale）<input id="scale" type="number" inputmode="decimal" step="0.5" min="0" max="10"></label>
- </div>
- <label><span class="bar"><span style="flex:1">プロンプトガイダンスの再調整</span><b id="rescaleV">0.00</b></span><input id="rescale" type="range" min="0" max="1" step="0.02" value="0"></label>
+ <div class="sl"><span class="bar"><span style="flex:1">ステップ</span><input id="steps" class="num" type="number" inputmode="numeric" min="1" max="50" step="any" value="28" aria-label="ステップの数値"></span><input id="stepsR" type="range" min="1" max="50" step="1" value="28" aria-label="ステップ"></div>
+ <div class="sl"><span class="bar"><span style="flex:1">CFG（scale）</span><input id="scale" class="num" type="number" inputmode="decimal" min="0" max="10" step="any" value="5" aria-label="CFG（scale）の数値"></span><input id="scaleR" type="range" min="0" max="10" step="0.1" value="5" aria-label="CFG（scale）"></div>
+ <div class="sl"><span class="bar"><span style="flex:1">プロンプトガイダンスの再調整</span><input id="rescale" class="num" type="number" inputmode="decimal" min="0" max="1" step="any" value="0" aria-label="プロンプトガイダンスの再調整の数値"></span><input id="rescaleR" type="range" min="0" max="1" step="0.02" value="0" aria-label="プロンプトガイダンスの再調整"></div>
  <div class="row">
   <label>サンプラー<select id="sampler"><option value="k_euler_ancestral">Euler Ancestral</option><option value="k_dpmpp_2m">DPM++ 2M</option><option value="k_dpmpp_2s_ancestral">DPM++ 2S Ancestral</option><option value="k_dpmpp_2m_sde">DPM++ 2M SDE</option><option value="k_dpmpp_sde">DPM++ SDE</option><option value="k_euler">Euler</option><option value="ddim_v3">DDIM（V3用）</option></select></label>
   <label>ノイズスケジュール<select id="noise"><option>karras</option><option>native</option><option>exponential</option><option>polyexponential</option></select></label>
@@ -377,22 +379,33 @@ function explain(e){
 function collect(){
  const sz=$('#size').value;let w,h;
  if(sz==='custom'){w=+$('#cw').value;h=+$('#ch').value}else[w,h]=sz.split('x').map(Number);
- return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:+$('#scale').value||5,rescale:+$('#rescale').value||0,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid})),chars:CHARS.map(c=>({...c})),coords:$('#chpos').checked,i2i:SRC&&SRC.on?{sid:SRC.sid,str:SRC.str,noise:SRC.noise}:null};
+ return{prompt:$('#prompt').value.trim(),negative:$('#negative').value.trim(),model:$('#model').value.trim(),w,h,steps:+$('#steps').value||28,scale:$('#scale').value===''?5:+$('#scale').value,rescale:+$('#rescale').value||0,sampler:$('#sampler').value,noise_schedule:$('#noise').value,seed:$('#seed').value.trim(),rseed:$('#rseed').checked,count:Math.max(1,Math.min(20,+$('#count').value||1)),quality:$('#quality').checked,extra:$('#extra').value,vibes:VIBES.filter(v=>v.on).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str})),vnorm:$('#vnorm').checked,crefs:CREFS.filter(c=>c.on).map(c=>({id:c.id,name:c.name,type:c.type,str:c.str,fid:c.fid})),chars:CHARS.map(c=>({...c})),coords:$('#chpos').checked,i2i:SRC&&SRC.on?{sid:SRC.sid,str:SRC.str,noise:SRC.noise}:null};
 }
 /* 以前は追加パラメータに書いていた cfg_rescale を、スライダーの値に移す */
 function pullRescale(s){
  try{const x=JSON.parse(s.extra||'{}');if(x&&typeof x==='object'&&'cfg_rescale'in x){const v=+x.cfg_rescale||0;delete x.cfg_rescale;return{...s,rescale:v,extra:Object.keys(x).length?JSON.stringify(x):''}}}catch(e){}
  return s;
 }
-function setRescale(v){const r=$('#rescale');r.value=+v||0;$('#rescaleV').textContent=(+r.value).toFixed(2)}
-$('#rescale').addEventListener('input',e=>{setRescale(e.target.value);const x=$('#extra').value,n=pullRescale({extra:x}).extra;if(n!==x)$('#extra').value=n});
+/* スライダーと数値欄を同じ値にそろえる。値の本体は数値欄（#steps など） */
+const SLIDE={steps:28,scale:5,rescale:0};
+function setNum(k,v){$('#'+k).value=v;$('#'+k+'R').value=v}
+function rescaleTouched(){const x=$('#extra').value,n=pullRescale({extra:x}).extra;if(n!==x)$('#extra').value=n}
+for(const k in SLIDE){
+ const n=$('#'+k),g=$('#'+k+'R');
+ g.addEventListener('input',()=>{n.value=+g.value;if(k==='rescale')rescaleTouched()});
+ n.addEventListener('input',()=>{if(n.value!=='')g.value=n.value;if(k==='rescale')rescaleTouched()});
+ n.addEventListener('focus',()=>setTimeout(()=>n.select(),0));
+ n.addEventListener('keydown',e=>{if(e.key==='Enter')n.blur()});
+ // 入力を終えたら範囲内に直す。空欄は初期値に戻す
+ n.addEventListener('change',()=>{let v=n.value===''?SLIDE[k]:Math.min(+n.max,Math.max(+n.min,+n.value));v=k==='steps'?Math.round(v):Math.round(v*100)/100;setNum(k,v)});
+}
 function apply(s,withVibes){
  snap();
  s=pullRescale({...DEF,...s});$('#vnorm').checked=s.vnorm!==false;
  $('#prompt').value=s.prompt;$('#negative').value=s.negative;$('#model').value=s.model;syncModel();
  const key=s.w+'x'+s.h,opt=[...$('#size').options].find(o=>o.value===key);
  $('#size').value=opt?key:'custom';$('#cw').value=s.w;$('#ch').value=s.h;$('#custom').hidden=!!opt;
- $('#steps').value=s.steps;$('#scale').value=s.scale;setRescale(s.rescale);$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
+ setNum('steps',s.steps);setNum('scale',s.scale);setNum('rescale',+s.rescale||0);$('#sampler').value=s.sampler;$('#noise').value=s.noise_schedule;
  $('#seed').value=s.seed;$('#rseed').checked=!!s.rseed;$('#count').value=s.count;$('#quality').checked=!!s.quality;$('#extra').value=s.extra||'';
  if(Array.isArray(s.chars))CHARS=s.chars.map(cleanChar);else if(withVibes)CHARS.forEach(c=>c.on=false);
  $('#chpos').checked=!!s.coords;drawChars();tokens();drawCost();
@@ -1630,7 +1643,7 @@ function helpSheet(k){
  el.scrollTop=0;el.parentElement.scrollTop=0;
 }
 for(const k in HELP){
- const l=$('#'+k).closest('label'),b=document.createElement('button');b.type='button';b.className='q';b.dataset.help=k;b.textContent='？';b.setAttribute('aria-label',HELP[k][0]+'の説明');
+ const l=$('#'+k).closest('label,.sl'),b=document.createElement('button');b.type='button';b.className='q';b.dataset.help=k;b.textContent='？';b.setAttribute('aria-label',HELP[k][0]+'の説明');
  if(l.classList.contains('inline')){l.append(b);continue}
  let h=l.querySelector(':scope>span');
  if(h)h.firstElementChild.append(b);
