@@ -407,8 +407,10 @@ async function copy(t){try{await navigator.clipboard.writeText(t);toast('コピ�
 
 /* ---------- storage (IndexedDB) ---------- */
 let db=null;
-const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexedDB.open('nai-studio',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of['gen','vibe'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};r.onsuccess=()=>res(db=r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
-const tx=async(mode,fn,store='gen')=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
+const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexedDB.open('nai-studio',2);r.onupgradeneeded=()=>{const d=r.result;for(const n of['gen','vibe'])if(!d.objectStoreNames.contains(n))d.createObjectStore(n,{keyPath:'id'})};r.onsuccess=()=>{db=r.result;const me=db;me.onclose=()=>{if(db===me)db=null};me.onversionchange=()=>{me.close();if(db===me)db=null};res(me)};r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
+/* iPhoneは裏に回すと保存場所との接続を切ることがある。そのときは1回だけつなぎ直す */
+const tx=async(mode,fn,store='gen')=>{try{return await tx1(mode,fn,store)}catch(e){if(!e||!/InvalidState|Unknown|Abort/.test(e.name||''))throw e;try{db&&db.close()}catch(x){}db=null;return tx1(mode,fn,store)}};
+const tx1=async(mode,fn,store)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
 const dbAll=()=>tx('readonly',s=>s.getAll());
 const dbPut=r=>tx('readwrite',s=>s.put(r));
 /* 1項目だけ書き換える（古い写しで♥や保存済みを上書きしない）。画面の印も合わせて直す */
@@ -756,8 +758,30 @@ let VIBES=[],vUrls=[];
 const isV4=m=>/diffusion-[4-9]/.test(m||'');
 const vkey=m=>'v'+String(m).replace(/^nai-diffusion-/,'').replace(/-(full|curated)$/,'$1');
 const ie2=x=>(Math.round((+x||0)*100)/100).toFixed(2);
-const vPut=v=>tx('readwrite',s=>s.put(v),'vibe');
-const vDel=id=>tx('readwrite',s=>s.delete(id),'vibe');
+/* iPhoneのSafariには、保存済みの画像（Blob）を読み出して保存し直すと壊れる不具合がある（WebKit 235687）。
+   中身をバイト列 {$b,t} にして保存し、読むときにBlobへ戻す。古い形のものは起動時に直す */
+const vUnpack=r=>{if(r)for(const k in r){const x=r[k];if(x&&x.$b)r[k]=new Blob([x.$b],{type:x.t})}return r};
+const vRaw=id=>tx('readonly',s=>s.get(id),'vibe');
+async function vPack(v){
+ const o={...v};let old;
+ for(const k in o)if(o[k] instanceof Blob){
+  const t=o[k].type;
+  try{o[k]={$b:await o[k].arrayBuffer(),t}}
+  catch(e){if(old===undefined)old=await vRaw(v.id)||null;const x=old&&old[k];if(!x)throw e;o[k]=x.$b?x:{$b:await x.arrayBuffer(),t}}
+ }
+ return o;
+}
+let vQ=Promise.resolve();const vGone=new WeakSet();   // 保存と削除は順番に行う
+const vSeq=f=>{const p=vQ.then(f);vQ=p.catch(()=>{});return p};
+const vPut=v=>vSeq(async()=>{if(vGone.has(v))return;const o=await vPack(v);await tx('readwrite',s=>s.put(o),'vibe')});
+const vDel=(id,v)=>{if(v)vGone.add(v);return vSeq(()=>tx('readwrite',s=>s.delete(id),'vibe'))};
+/* 使う直前に読めるか確かめ、だめなら保存場所から読み直す */
+async function live(v,k){
+ const b=v[k];if(!b)return b;
+ try{await b.slice(0,16).arrayBuffer();return b}catch(e){}
+ try{const n=vUnpack(await vRaw(v.id))[k];await n.slice(0,16).arrayBuffer();return v[k]=n}catch(e){}
+ throw new Error(`${v.name?`「${v.name}」`:'元画像'}の画像が読めなくなっています。削除して、もう一度追加してください`);
+}
 async function b64(blob){const u=new Uint8Array(await blob.arrayBuffer());let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
 function unb64(s){s=String(s).replace(/^data:[^,]*,/,'');const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 async function sha256(t){const d=await crypto.subtle.digest('SHA-256',typeof t==='string'?new TextEncoder().encode(t):t);return [...new Uint8Array(d)].map(x=>x.toString(16).padStart(2,'0')).join('')}
@@ -771,7 +795,12 @@ async function prepImage(blob){
  t.getContext('2d').drawImage(c,0,0,t.width,t.height);
  return {src,thumb:await new Promise(r=>t.toBlob(r,'image/jpeg',.8))};
 }
-async function loadVibes(){let all=[];try{all=(await tx('readonly',s=>s.getAll(),'vibe')).sort((a,b)=>a.at-b.at)}catch(e){}VIBES=all.filter(v=>v.kind!=='cref'&&v.kind!=='i2i');CREFS=all.filter(v=>v.kind==='cref');SRC=all.find(v=>v.kind==='i2i')||null;drawVibes();drawCrefs();drawSrc();drawCost()}
+async function loadVibes(){
+ let all=[],old=[];
+ for(let i=0;;i++)try{all=[];old=[];for(const id of await tx('readonly',s=>s.getAllKeys(),'vibe')){const r=await vRaw(id);if(!r)continue;if(Object.values(r).some(x=>x instanceof Blob))old.push(r);all.push(vUnpack(r))}break}catch(e){if(i>1){all=[];old=[];toast('保存したポーションを読み込めませんでした。アプリを閉じて開き直してください');break}await sleep(400)}
+ all.sort((a,b)=>a.at-b.at);
+ for(const v of old)vPut(v).catch(()=>{});
+ VIBES=all.filter(v=>v.kind!=='cref'&&v.kind!=='i2i');CREFS=all.filter(v=>v.kind==='cref');SRC=all.find(v=>v.kind==='i2i')||null;drawVibes();drawCrefs();drawSrc();drawCost()}
 function vStatus(v){
  const m=$('#model').value.trim();
  if(noVibe(m))return 'V5では未実装（使いません）';
@@ -799,7 +828,7 @@ $('#vlist').addEventListener('input',e=>{const k=e.target.dataset.k,v=vOf(e.targ
 $('#vlist').addEventListener('change',e=>{const v=vOf(e.target);if(!v||e.target.dataset.k!=='on')return;v.on=e.target.checked;vSaveLater(v);persistForm();
  const on=VIBES.filter(x=>x.on).length;$('#vsum').textContent=noVibe($('#model').value)?'V5では未実装':`${on}枚使用中`+(on>4&&isV4($('#model').value)?'（5枚以上：追加Anlas）':'')});
 $('#vlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-k]'),v=b&&vOf(b);if(!v)return;const k=b.dataset.k;
- if(k==='del'){if(!confirm(`「${v.name}」を削除しますか？（変換済みのデータも消えます）`))return;await vDel(v.id).catch(()=>{});VIBES=VIBES.filter(x=>x!==v);drawVibes();persistForm()}
+ if(k==='del'){if(!confirm(`「${v.name}」を削除しますか？（変換済みのデータも消えます）`))return;await vDel(v.id,v).catch(()=>{});VIBES=VIBES.filter(x=>x!==v);drawVibes();persistForm()}
  else if(k==='ren')form('名前を変える',field('名前','n',v.name,'text','required maxlength="60"'),d=>{v.name=d.n.trim()||v.name;vPut(v).catch(()=>{});drawVibes();persistForm()},'変更');
  else if(k==='exp')exportVibe(v);
 });
@@ -838,6 +867,8 @@ $('#vvFile').onchange=async e=>{
  toast(n?`ポーションを${n}件読み込みました`+(bad?`（${bad}件は読み込めませんでした）`:''):'.naiv4vibe ファイルとして読み込めませんでした');
 };
 async function exportVibe(v){
+ try{await live(v,'src')}catch(e){if(!Object.keys(v.enc).length)return toast(e.message);v={...v,src:null}}
+ try{await live(v,'thumb')}catch(e){v={...v,thumb:null}}
  const encodings={};
  for(const[k,e]of Object.entries(v.enc)){const[mk,ie]=k.split('|');(encodings[mk]=encodings[mk]||{})[(await sha256(e)).slice(0,64)]={encoding:e,params:{information_extracted:+ie}}}
  if(!v.src&&!Object.keys(encodings).length)return toast('保存できるデータがありません');
@@ -872,7 +903,7 @@ async function vibeParams(s,token,signal,st,say){
  const p={};
  if(!v4||st.raw){
   for(const{v}of list)if(!v.src)throw new Error(`「${v.name}」は元画像がないため、${v4?'今の中継サーバーでは':'V3では'}使えません`);
-  p.reference_image_multiple=await Promise.all(list.map(({v})=>b64(v.src)));
+  p.reference_image_multiple=await Promise.all(list.map(async({v})=>b64(await live(v,'src'))));
   p.reference_information_extracted_multiple=list.map(({x})=>+ie2(x.ie));
  }else{
   const need=list.filter(({x,v})=>v.src&&!v.enc[key+'|'+ie2(x.ie)]);
@@ -886,7 +917,7 @@ async function vibeParams(s,token,signal,st,say){
    if(!e&&!v.src){const alt=Object.keys(v.enc).find(z=>z.startsWith(key+'|'));if(!alt)throw new Error(`「${v.name}」には ${s.model} 用の変換データがありません`);e=v.enc[alt]}
    if(!e){
     say&&say(`ポーション「${v.name}」を変換中`);
-    try{e=await encodeVibe(v.src,x.ie,s.model,token,signal)}
+    try{e=await encodeVibe(await live(v,'src'),x.ie,s.model,token,signal)}
     catch(err){
      if(err instanceof ApiError&&err.status===404&&(LS.get('proxy','')||'').trim()){st.raw=true;return vibeParams(s,token,signal,st,say)}
      throw err;
@@ -912,6 +943,7 @@ const sameOutfit=x=>typeof x.out==='boolean'?x.out:x.type==='character&style';
 const refCap=(x,m)=>!isV5(m)?x.type:x.type==='character'?(sameOutfit(x)?'character_mainoutfit':'character'):x.type==='character&style'?(sameOutfit(x)?'character&style':'character&style_anyoutfit'):x.type;
 /* V5は余白をつけず、約1Mピクセルの枠に切り抜いて送る。保存してある画像（V4.5用・余白つき）から、元の比率を小さい画像で調べて切り出す */
 async function refV5(c){
+ await live(c,'img');await live(c,'thumb');
  const b=await createImageBitmap(c.img),th=await createImageBitmap(c.thumb),ar=th.width/th.height;th.close&&th.close();
  const iw=Math.min(b.width,b.height*ar),ih=iw/ar;let best=null;
  for(let W=512;W<=2048;W+=64){const H=Math.min(2048,Math.floor(1048576/W/64)*64),d=Math.abs(Math.log(W/H/ar))+(1-W*H/1048576);if(H>=512&&(!best||d<best.d))best={W,H,d}}
@@ -948,7 +980,7 @@ $('#clist').addEventListener('change',e=>{const k=e.target.dataset.k,c=cOf(e.tar
  else if(k==='out')c.out=e.target.checked;else return;
  vSaveLater(c);persistForm();cSum()});
 $('#clist').addEventListener('click',async e=>{const b=e.target.closest('button[data-k]'),c=b&&cOf(b);if(!c)return;
- if(b.dataset.k==='del'){if(!confirm(`「${c.name}」を削除しますか？`))return;await vDel(c.id).catch(()=>{});CREFS=CREFS.filter(x=>x!==c);drawCrefs();persistForm()}
+ if(b.dataset.k==='del'){if(!confirm(`「${c.name}」を削除しますか？`))return;await vDel(c.id,c).catch(()=>{});CREFS=CREFS.filter(x=>x!==c);drawCrefs();persistForm()}
  else if(b.dataset.k==='ren')form('名前を変える',field('名前','n',c.name,'text','required maxlength="60"'),d=>{c.name=d.n.trim()||c.name;vPut(c).catch(()=>{});drawCrefs();persistForm()},'変更');
 });
 $('#cAdd').onclick=()=>$('#cFile').click();
@@ -975,7 +1007,7 @@ async function crefParams(s,st){
  const v5=isV5(s.model),mk='cref'+v5+JSON.stringify(s.crefs);
  if(st.memo.has(mk))return st.memo.get(mk);
  const p={
-  director_reference_images:await Promise.all(list.map(({c})=>v5?refV5(c):b64(c.img))),
+  director_reference_images:await Promise.all(list.map(({c})=>v5?refV5(c):live(c,'img').then(b64))),
   director_reference_descriptions:list.map(({x})=>({caption:{base_caption:refCap(x,s.model),char_captions:[]},legacy_uc:false})),
   director_reference_information_extracted:list.map(()=>1),
   director_reference_strength_values:list.map(({x})=>+ie2(v5?x.str:Math.min(1,x.str))),
@@ -1105,7 +1137,7 @@ $('#ibody').addEventListener('input',e=>{const k=e.target.dataset.k;if(!SRC||!k)
  if(k==='on'){SRC.on=e.target.checked;$('#isum').textContent=SRC.on?'使用中':''}else{SRC[k]=+e.target.value;$('#ibody').querySelector(`[data-o="${k}"]`).textContent=ie2(SRC[k])}
  vSaveLater(SRC)});
 $('#ibody').addEventListener('click',e=>{const k=e.target.dataset.k;
- if(k==='del'){SRC=null;vDel('i2i-src').catch(()=>{});drawSrc();persistForm()}
+ if(k==='del'){const o=SRC;SRC=null;vDel('i2i-src',o).catch(()=>{});drawSrc();persistForm()}
  else if(k==='paint')openPaint(SRC.blob,collect())});
 const toB64Png=async c=>b64(await new Promise(r=>c.toBlob(r,'image/png')));
 async function coverCanvas(blob,w,h){
@@ -1117,7 +1149,7 @@ async function srcParams(s,st){
  const o=SRC&&SRC.sid===s.i2i.sid?SRC:MASS&&MASS.sid===s.i2i.sid?MASS:null;
  if(!o)throw new Error('元画像が差し替えられたか、外されています。「生成」タブの「画像から生成」を確認してください');
  const mk='src'+[o.sid,s.w,s.h];
- if(!st.memo.has(mk))st.memo.set(mk,await toB64Png(await coverCanvas(o.blob,s.w,s.h)));
+ if(!st.memo.has(mk))st.memo.set(mk,await toB64Png(await coverCanvas(o===SRC?await live(o,'blob'):o.blob,s.w,s.h)));
  return{image:st.memo.get(mk),strength:s.i2i.str,noise:s.i2i.noise,add_original_image:true};
 }
 /* 部分修正に使うモデル名。V5 Curatedには専用がなく、公式もV4.5 Curatedで処理する */
