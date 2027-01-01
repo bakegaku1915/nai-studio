@@ -241,7 +241,6 @@ const idb=()=>db?Promise.resolve(db):new Promise((res,rej)=>{try{const r=indexed
 const tx=async(mode,fn,store='gen')=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r&&r.result);t.onerror=t.onabort=()=>rej(t.error)})};
 const dbAll=()=>tx('readonly',s=>s.getAll());
 const dbPut=r=>tx('readwrite',s=>s.put(r));
-const dbGet=id=>tx('readonly',s=>s.get(id));
 const dbDel=id=>tx('readwrite',s=>s.delete(id));
 const dbClear=()=>tx('readwrite',s=>s.clear());
 
@@ -789,15 +788,16 @@ async function prune(){
  }catch(e){}
 }
 function dropCard(c){if(c._u)URL.revokeObjectURL(c._u);c.remove();saveShown()}
-/* 生成・まとめ画面に出ている画像の並びを覚えておき、次に開いたとき履歴から読み直して同じ表示に戻す */
-const BOXES=['res','mres','bres'];let shownReady=false;
-function saveShown(){if(shownReady)LS.set('shown',Object.fromEntries(BOXES.map(b=>[b,[...$('#'+b).children].map(c=>c.dataset.id)])))}
+/* 開いたとき、生成画面には履歴の画像をすべて新しい順に、まとめ画面には前回の並びを出す */
+const BOXES=['res','mres','bres'],KEEP=['mres','bres'];let shownReady=false;
+function saveShown(){if(shownReady)LS.set('shown',Object.fromEntries(KEEP.map(b=>[b,[...$('#'+b).children].map(c=>c.dataset.id)])))}
 const forget=ids=>{const x=new Set([...ids].map(String));for(const b of BOXES)for(const c of [...$('#'+b).children])if(x.has(c.dataset.id))dropCard(c)};
 async function restoreShown(){
- const sh=LS.get('shown',null);
+ const sh=LS.get('shown',null)||{};
  try{
-  if(sh){for(const b of BOXES)for(const id of sh[b]||[]){const rec=await dbGet(id);if(rec)showResult(rec,$('#'+b),true)}}
-  else for(const rec of (await dbAll()).sort((a,b)=>b.createdAt-a.createdAt).slice(0,24))showResult(rec,$('#res'),true);
+  const all=(await dbAll()).sort((a,b)=>b.createdAt-a.createdAt),by=new Map(all.map(r=>[r.id,r])),has=new Set([...$('#res').children].map(c=>c.dataset.id));
+  for(const rec of all)if(!has.has(rec.id))showResult(rec,$('#res'),true);
+  for(const b of KEEP)for(const id of sh[b]||[])if(by.has(id))showResult(by.get(id),$('#'+b),true);
   shownReady=true;saveShown();
  }catch(e){shownReady=true}
 }
@@ -809,7 +809,6 @@ function showResult(rec,box,append){
   if(a==='open')openView(rec);else if(a==='save')saveImg(rec);
   else if(a==='fav'){rec.fav=!rec.fav;await dbPut(rec).catch(()=>{});e.target.textContent=rec.fav?'♥':'♡'}};
  if(append)box.append(d);else box.prepend(d);
- while(!append&&box.children.length>24)dropCard(box.lastElementChild);
  saveShown();
 }
 /* ---------- chunks: !macro:名前! と ||a|b|| ---------- */
