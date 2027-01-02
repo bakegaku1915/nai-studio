@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<script src="ver.js" data-v="97"></script>
+<script src="ver.js" data-v="98"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -81,6 +81,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px 
 .vb img{width:56px;height:56px;object-fit:cover;border-radius:6px;background:var(--line);flex:0 0 auto}
 .vb b{font-variant-numeric:tabular-nums}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);min-height:32px}
+#opus.f{display:inline-flex;flex-direction:column;align-items:flex-end;justify-content:center;height:auto;line-height:1.25;white-space:nowrap}#opus small{font-size:11px;opacity:.8;color:var(--fg)}
 #anlas{display:inline-flex;flex-direction:column;align-items:flex-end;justify-content:center;height:auto;line-height:1.25;white-space:nowrap}#anlas small{font-size:11px;opacity:.8}
 #pbox{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-start;justify-content:center;padding:calc(env(safe-area-inset-top) + 16px) 16px 16px;overflow:auto}#pbox>div{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:520px}#pbox textarea{width:100%;font-size:16px}
 .txt-tools{display:flex;gap:6px;justify-content:flex-end}
@@ -3050,9 +3051,10 @@ const opusPer=()=>{const t=+SUB?.usage?.timeUntilNextPercent;return t>=5500&&t<=
 const opusHave=()=>{const u=SUB&&SUB.usage;if(!u)return 0;return(u.isNegative?0:Math.max(0,+u.percent||0))+Math.max(0,+u.purchasedPercent||0)};
 const opusW=(a,st,med)=>a*(2.951823174884865e-6+5.753298233447344e-7*(med?23:st))/(med?1.75:1);
 const opusCount=(w,h,st,med)=>{const n=opusHave()/100*1730*opusW(832*1216,23)/opusW(w*h,st,med);return n>=100?Math.floor(n/10)*10:Math.floor(n)};
+let subAt=Date.now();   // 残量を読んだ時刻。そこから過ぎた分だけ、全回復までの時間を減らして見せる
 function opusFull(){
  const u=SUB.usage,left=100-(u.isNegative?0:Math.max(0,+u.percent||0));if(left<=0)return null;
- const s=left*opusPer(),h=Math.max(1,Math.round(s/3600)),d=new Date(Date.now()+s*1000);
+ const s=Math.max(60,left*opusPer()-(Date.now()-subAt)/1000),h=Math.max(1,Math.round(s/3600)),d=new Date(Date.now()+s*1000);
  return{t:(h>=24?Math.floor(h/24)+'日':'')+(h%24?h%24+'時間':''),at:`${d.getMonth()+1}月${d.getDate()}日 ${d.getHours()}時ごろ`};
 }
 /* 今の設定がOpus残量の対象なら、あと何枚か。対象外は null */
@@ -3070,8 +3072,8 @@ function drawOpusI(s){
 function drawOpus(){
  drawCost();
  const u=SUB&&SUB.usage,el=$('#opus');
- if(!u||u.percent==null||!/diffusion-[5-9]/.test($('#model').value)){el.hidden=true;return}
- el.hidden=false;el.textContent=u.isNegative?'Opus 0%':`Opus ${u.percent}%`;
+ const old=window.NOF&&NOF('opfull');el.classList.toggle('f',!old);if(!u||u.percent==null||old&&!/diffusion-[5-9]/.test($('#model').value)){el.hidden=true;return}
+ el.hidden=false;el.textContent=u.isNegative?'Opus 0%':`Opus ${u.percent}%`;if(!old){const f=opusFull();el.innerHTML=`<span>${el.textContent}</span>${f?`<small>全回復まで</small><small>${f.t}</small>`:'<small>満タン</small>'}`}
  el.style.color=u.isNegative?'var(--bad)':u.percent<20?'var(--bad)':'';
 }
 async function loadAnlas(){
@@ -3079,7 +3081,7 @@ async function loadAnlas(){
  if(!token){$('#anlas').textContent='Anlas —';SUB=null;drawOpus();return null}
  try{
   const j=await fetchSub(token),t=j.trainingStepsLeft||{},n=(+t.fixedTrainingStepsLeft||0)+(+t.purchasedTrainingSteps||0);
-  SUB=j;const f=v=>(+v||0).toLocaleString('ja-JP');
+  SUB=j;subAt=Date.now();const f=v=>(+v||0).toLocaleString('ja-JP');
   $('#anlas').innerHTML=`<span>Anlas ${f(n)}</span><small>サブスク ${f(t.fixedTrainingStepsLeft)}</small><small>購入 ${f(t.purchasedTrainingSteps)}</small>`;drawOpus();return n;
  }catch(e){$('#anlas').textContent='Anlas ?';throw e}
 }
@@ -3101,6 +3103,8 @@ function opusSheet(){
 $('#opus').onclick=()=>loadAnlas().then(opusSheet).catch(e=>{if(subOld||e instanceof TypeError)workerSheet(false,'残量の表示');else opusSheet()});
 $('#model').addEventListener('change',drawOpus);
 $('#model').addEventListener('input',drawOpus);
+/* 画面を見ている間は時間を進め、5分たったら残量を読み直す */
+{let at=0;const up=()=>{if(document.hidden||!SUB||window.NOF&&NOF('opfull'))return;drawOpus();if(Date.now()-Math.max(subAt,at)>3e5){at=Date.now();const h=$('#anlas').innerHTML;loadAnlas().catch(()=>{$('#anlas').innerHTML=h})}};setInterval(up,60000);document.addEventListener('visibilitychange',up)}
 $('#anlas').onclick=()=>loadAnlas().then(()=>SUB&&SUB.usage?opusSheet():toast('更新しました')).catch(e=>{if(subOld||e instanceof TypeError)workerSheet(false,'残量の表示');else toast(explain(e).split('\n')[0])});
 $('#test').onclick=async()=>{
  try{const n=await loadAnlas();toast(n===null?'トークンを入れてください':'接続できました（Anlas '+n.toLocaleString('ja-JP')+'）')}
@@ -3859,7 +3863,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする（手順は CLAUDE.md）。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v97';let updN='',updGo=false,updAt=0;
+const VER='v98';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
