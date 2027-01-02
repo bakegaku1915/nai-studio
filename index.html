@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<script src="ver.js" data-v="103"></script>
+<script src="ver.js" data-v="104"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -302,9 +302,10 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
 </section>
 
 <section id="p-his" hidden>
- <div class="row"><input id="hq" type="search" placeholder="プロンプト・♥・破綻で検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hsvd" class="chip">保存した履歴</button><button id="hbad" class="chip">破綻だけ</button><button id="hor" class="chip on" hidden></button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
+ <div class="row"><input id="hq" type="search" placeholder="プロンプト・♥・破綻で検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hsvd" class="chip">保存した履歴</button><button id="hbad" class="chip">破綻だけ</button><button id="hrecB" class="chip">✨ おすすめ100枚</button><button id="hor" class="chip on" hidden></button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
  <button id="hwant" class="pri" style="width:100%;margin-top:8px" hidden></button>
  <div class="row" id="hbar" hidden><button id="hdel" class="bad">削除</button><button id="hsave" class="pri">端末に保存</button><button id="hfv">♥にする</button><button id="hsv">保存済みの印</button><button id="hall">すべて選ぶ</button></div>
+ <div id="hrecI" class="lib" style="margin-top:8px;gap:6px" hidden></div>
  <div class="row" id="htags" style="margin-top:8px;gap:6px"></div>
  <div class="row" style="align-items:center;margin-top:8px;gap:8px"><p id="hcount" class="mute" style="flex:1;margin:0"></p><button id="hfold" class="chip" hidden></button><select id="hgrp" aria-label="履歴の分け方" style="flex:0 0 auto;width:auto"><option value="">区切りなし</option><option value="day">日付で区切る</option><option value="mac">マクロごと</option></select></div>
  <div id="hgrid" class="grid"></div>
@@ -1900,13 +1901,13 @@ async function timeSheet(){
 $('#htime').onclick=timeSheet;
 
 /* ---------- history ---------- */
-let WANT=[],hisUrls=[],hfav=false,huns=false,hsvd=false,hbad=0,hor=false,hsel=null,hList=[];
+let WANT=[],hisUrls=[],hfav=false,huns=false,hsvd=false,hrec=null,hbad=0,hor=false,hsel=null,hList=[];
 /* 履歴の分け方：''＝区切りなし／day＝日付／mac＝マクロ。hGs は見出しごとの画像、hList は今並んでいる画像（閉じた見出しの分は入れない） */
 let hgrp=LS.get('hgrp',''),hGs=[];const hShut={day:new Set,mac:new Set(LS.get('hshut',[]))};
 const hShutNow=()=>hShut[hgrp]||new Set;
 const dayKey=t=>{const d=new Date(t);return d.getFullYear()*1e4+(d.getMonth()+1)*100+d.getDate()};
 /* 「保存した履歴」では、作った日時ではなく保存した日時で並べて区切る */
-const hT=r=>hsvd?svT(r):r.createdAt,hCmp=(a,b)=>hT(b)-hT(a)||b.createdAt-a.createdAt;
+const hT=r=>hsvd?svT(r):r.createdAt,hCmp=(a,b)=>hrec?(hrec.get(a.id)??1e9)-(hrec.get(b.id)??1e9):hT(b)-hT(a)||b.createdAt-a.createdAt;
 const hKey=r=>hgrp==='day'?hT(r)?String(dayKey(hT(r))):'0':hgrp==='mac'?(r.mc||r.mr||{}).id||'-':'';
 function hName(g){
  const r=g.list[0];if(!r)return'';
@@ -1922,7 +1923,7 @@ function hHeads(){if(hgrp)for(const g of hGs){const h=hHeadEl(g.k);if(h)h.outerH
 function hShutSet(ks,on){const x=hShutNow();for(const k of ks){on?x.add(k):x.delete(k);if(on&&hsel)hGs.find(g=>g.k===k)?.list.forEach(r=>hsel.delete(r.id))}if(hgrp==='mac')LS.set('hshut',[...x])}
 /* 検索欄に「♥」「お気に入り」「破綻」と入れても、印で探せる（ほかの言葉と空白で並べてよい） */
 const hisHit=r=>{let qf=false,qb=false;const q=$('#hq').value.trim().toLowerCase().split(/\s+/).filter(w=>/^(♥|♡|❤️?|お気に入り)$/.test(w)?(qf=true,false):w==='破綻'?(qb=true,false):true).join(' ');
- const mk=hfav&&hbad===1&&hor?r.fav||r.bad:(!hfav||r.fav)&&(!hbad||(hbad===1)===!!r.bad);return mk&&(!qf||r.fav)&&(!qb||r.bad)&&(!huns||!r.saved)&&(!hsvd||r.saved)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))};
+ const mk=hfav&&hbad===1&&hor?r.fav||r.bad:(!hfav||r.fav)&&(!hbad||(hbad===1)===!!r.bad);return(!hrec||hrec.has(r.id))&&mk&&(!qf||r.fav)&&(!qb||r.bad)&&(!huns||!r.saved)&&(!hsvd||r.saved)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))};
 const hisBtn=(r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" data-r="${esc(r.id)}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}${r.saved?'<span class="sv">✓ 保存済み</span>':''}${r.bad?'<span class="bdm">破綻</span>':''}${hsvd&&svT(r)?`<span class="svt">${new Date(svT(r)).getHours()}:${String(new Date(svT(r)).getMinutes()).padStart(2,'0')}</span>`:''}</button>`};
 const hisCount=()=>{const n=hGs.reduce((a,g)=>a+g.list.length,0);$('#hcount').textContent=n+'枚'+(n>hList.length?`（開いている分 ${hList.length}枚）`:'')+(hsel?`（選択 ${hsel.size}）`:'');if(hsel&&hgrp)for(const b of $('#hgrid').querySelectorAll('[data-gs]')){const g=hGs.find(g=>g.k===b.dataset.gs);if(g)b.textContent=g.list.every(r=>hsel.has(r.id))?'選択を外す':'まとめて選ぶ'}};
 /* 履歴を開いている間にできた画像を、その場で先頭に足す（消えた画像は外す）。指で触れている間は待ち、見ている場所は動かさない */
@@ -2007,7 +2008,41 @@ function hisChips(){$('#hfav').classList.toggle('on',hfav);const b=$('#hbad');b.
 $('#huns').onclick=()=>{huns=!huns;if(huns)hSvd(false);$('#huns').classList.toggle('on',huns);renderHistory()};
 /* 保存した順の一覧。区切りなしのときは、保存した日で区切って見せる（元の分け方は変えない） */
 function hSvd(on){if(hsvd===on)return;hsvd=on;$('#hsvd').classList.toggle('on',on);hgrp=LS.get('hgrp','')||(on?'day':'');hShut.day.clear();if(hsel)hsel=new Set;if(on&&huns){huns=false;$('#huns').classList.remove('on')}}
-$('#hsvd').onclick=()=>{hSvd(!hsvd);renderHistory()};
+$('#hsvd').onclick=()=>{if(!hsvd)recOff();hSvd(!hsvd);renderHistory()};
+/* ---------- おすすめ ----------
+   ♥と保存済みの画像に多いもの（タグ・設定・ポーション・マクロ）ほど点を高く、破綻の画像に多いものほど低くして、まだ選んでいない画像を点の順に並べる。
+   どの画像にも入っている言葉は、差が出ないので点が付かない。端末の中だけで計算する */
+function recFeat(r){
+ const s=r.settings,t=new Set;for(const x of[s.prompt,...(s.chars||[]).map(c=>c.prompt)])for(const w of words(x||'')){const n=normTag(w);if(n&&n.length<80)t.add(n)}
+ const m=(r.mc||r.mr||{}).id;return{tags:[...t],etc:['モデル:'+s.model,'サンプラー:'+s.sampler,'ステップ:'+Math.round(s.steps/4)*4,'ガイダンス:'+Math.round(s.scale),'サイズ:'+s.w+'x'+s.h,...(m?['マクロ:'+m]:[]),...(s.vibes||[]).map(v=>'ポーション:'+v.id)]};
+}
+function recPick(all,N=100,A=20){
+ const F=new Map(all.map(r=>[r.id,recFeat(r)])),C=new Map,good=r=>(r.fav?1:0)+(r.saved||r.want?1:0);let L=0,B=0;
+ for(const r of all){const g=good(r)?good(r)===2?1.5:1:0,b=r.bad?1:0;if(g)L+=g;B+=b;const f=F.get(r.id);for(const k of[...f.tags,...f.etc]){const c=C.get(k)||{n:0,l:0,b:0,c:0};c.n++;c.l+=g;c.b+=b;if(g)c.c++;C.set(k,c)}}
+ // 出た回数が少ない言葉は、たまたまかもしれないので、平均（p）のほうへ寄せる
+ const T=all.length,ll=(k,n,p)=>{const q=(Math.min(k,n)+A*p)/(n+A);return Math.log(q/(1-q))-Math.log(p/(1-p))},cl=p=>Math.min(.95,Math.max(.002,p)),pl=cl(L/T),pb=cl(B/T),W=new Map;
+ for(const[k,c]of C)W.set(k,ll(c.l,c.n,pl)-(B?.7*ll(c.b,c.n,pb):0));
+ const score=r=>{const f=F.get(r.id),a=f.tags.reduce((x,k)=>x+W.get(k),0)/Math.sqrt(Math.max(1,f.tags.length)),e=f.etc.reduce((x,k)=>x+W.get(k),0)/Math.sqrt(f.etc.length);return a+.5*e};
+ const cand=all.filter(r=>!r.bad&&!good(r)).map(r=>({r,s:score(r)})).sort((a,b)=>b.s-a.s||b.r.createdAt-a.r.createdAt);
+ // 同じプロンプトばかりにならないよう、1種類につき4枚まで（足りなければ残りで埋める）
+ const seen=new Map,out=[],rest=[];for(const x of cand){const k=F.get(x.r.id).tags.slice().sort().join('|'),n=seen.get(k)||0;if(n<4){seen.set(k,n+1);out.push(x.r)}else rest.push(x.r);if(out.length>=N)break}
+ if(out.length<N)out.push(...rest.slice(0,N-out.length));
+ // 「選ぶことの多いもの」は、平均の1.3倍以上選んでいて、偶然とは考えにくいものだけを見せる
+ const G=all.filter(good).length,av=G/T,up=c=>c.c/c.n/av,z=c=>(c.c-c.n*av)/Math.sqrt(c.n*av*(1-av)||1),top=[...C].filter(([k,c])=>c.c>=3&&up(c)>=1.3&&z(c)>=1.5&&!/^(サイズ|ステップ|ガイダンス|サンプラー|モデル):/.test(k)).sort((a,b)=>z(b[1])-z(a[1])).slice(0,8).map(([k,c])=>({k,c:c.c,n:c.n}));
+ return{list:out.slice(0,N),top,good:G,cand:cand.length};
+}
+function recOff(){if(!hrec)return;hrec=null;$('#hrecI').hidden=true;$('#hrecB').classList.remove('on');hgrp=LS.get('hgrp','')}
+const recName=k=>{const i=k.indexOf(':'),h=k.slice(0,i),v=k.slice(i+1);if(h==='ポーション')return'🧪'+((VIBES.concat(VOLD).find(x=>x.id===v)||{}).name||'ポーション');if(h==='マクロ')return'マクロ「'+((MACROS.find(x=>x.id===v)||{}).name||'削除済み')+'」';const j=(DICT.find(e=>e.en===k)||{jp:['']}).jp[0];return k+(j?`（${j}）`:'')};
+async function recOn(){
+ let all=[];try{all=await dbAll()}catch(e){return toast('履歴を読み込めませんでした')}
+ const x=recPick(all);if(x.good<5){recOff();renderHistory();return toast(`♥か保存した画像が5枚以上あると使えます（今は${x.good}枚）`)}
+ if(!x.list.length){recOff();renderHistory();return toast('まだ♥も保存もしていない画像がありません')}
+ hSvd(false);hgrp='';if(hsel)hsel=new Set;hrec=new Map(x.list.map((r,i)=>[r.id,i]));$('#hrecB').classList.add('on');
+ const e=$('#hrecI');e.hidden=false;e.innerHTML=`<b>✨ おすすめ ${x.list.length}枚</b><div class="mute">♥か保存した${x.good.toLocaleString('ja-JP')}枚の傾向に近い順です。♥・保存済み・破綻の画像は入れていません。${x.good<30?'♥や保存が増えるほど、好みに合いやすくなります。':''}</div>${x.top.length?`<div>あなたが選ぶことの多いもの</div><div class="row" style="gap:6px">${x.top.map(t=>`<span class="chip" style="flex:none;max-width:100%;min-height:0;border:1px solid var(--line);border-radius:8px;font-size:12.5px;padding:2px 8px">${esc(recName(t.k))} <span class="mute">${t.n}枚中${t.c}枚</span></span>`).join('')}</div>`:'<div class="mute">まだ、はっきりした傾向はありません。</div>'}<div class="row"><button id="hrecS" class="pri">▶ スライドショーで見る</button><button id="hrecR">選び直す</button><button id="hrecX">閉じる</button></div>`;
+ e.querySelector('#hrecS').onclick=()=>$('#hshow').click();e.querySelector('#hrecR').onclick=()=>recOn().then(()=>toast('選び直しました'));e.querySelector('#hrecX').onclick=()=>{recOff();renderHistory()};
+ await renderHistory();
+}
+$('#hrecB').onclick=()=>{if(hrec){recOff();renderHistory()}else recOn()};
 $('#hsv').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
  const rs=hList.filter(r=>hsel.has(r.id)),on=!rs.every(r=>r.saved);
@@ -3548,7 +3583,7 @@ function showSettings(){
  ${sl('bg','背景の色',[['#000000','黒'],['#808080','グレー'],['#ffffff','白']])}
  ${sl('tap','画面をタップしたとき',[['ui','操作ボタンを出す・隠す'],['save','今の画像を保存する'],['play','一時停止・再生']])}
  ${ck('pan','表示中にゆっくり拡大する')}${ck('until','保存済みの画像まで来たら終わりにする（繰り返しません）')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('info','プロンプトを表示する')}
- <b>流さない画像</b>${window.NOF&&NOF('shskip')?'':ck('noFav','♥を付けた画像')}${ck('noBad','破綻の印を付けた画像')}${window.NOF&&NOF('shskip')?'':ck('noSaved','保存済みの画像（保存待ちも含む）')}<p class="mute" style="margin:0">流している間に印を付けた画像は、1周したあとから除きます。</p>
+ <b>流さない画像</b>${window.NOF&&NOF('shskip')?'':ck('noFav','♥を付けた画像')}${ck('noBad','破綻の印を付けた画像')}${window.NOF&&NOF('shskip')?'':ck('noSaved','保存済みの画像（保存待ちも含む）')}${window.NOF&&NOF('shskip')?'':'<button id="shAll" type="button"></button>'}<p class="mute" style="margin:0">流している間に印を付けた画像は、1周したあとから除きます。</p>
  <div class="row"><button id="shreset">初期設定に戻す</button></div></div>`);
  const ap=k=>{LS.set('show',SHS);if(!SH)return;$('#show').style.background=SHS.bg;
   // 「♥だけ流す」と「♥を流さない」は、あとから選んだほうにする
@@ -3558,6 +3593,9 @@ function showSettings(){
   shMark();shTimer()};
  const on=e=>{const k=e.target.dataset.s;if(!k)return;SHS[k]=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value;const o=el.querySelector(`[data-o="${k}"]`);if(o)o.textContent=SHS[k]+'秒';ap(k)};
  el.querySelectorAll('[data-s]').forEach(x=>x.addEventListener(x.type==='range'?'input':'change',on));
+ // 3つまとめて付ける・外す
+ const B=el.querySelector('#shAll'),K3=['noFav','noBad','noSaved'],bt=()=>{if(B)B.textContent=K3.every(k=>SHS[k])?'3つとも外す（すべて流す）':'3つとも除く（印のない画像だけ流す）'};bt();el.addEventListener('change',bt);
+ if(B)B.onclick=()=>{const v=!K3.every(k=>SHS[k]);for(const k of K3){SHS[k]=v;el.querySelector(`[data-s=${k}]`).checked=v}if(v&&SHS.favOnly){SHS.favOnly=false;el.querySelector('[data-s=favOnly]').checked=false}ap('noFav');bt()};
  el.querySelector('#shreset').onclick=()=>{SHS={...SHDEF};ap();showSettings()};
 }
 {const s=$('#show');let t0=null,sw=0;
@@ -3935,7 +3973,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする（手順は CLAUDE.md）。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v103';let updN='',updGo=false,updAt=0;
+const VER='v104';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
