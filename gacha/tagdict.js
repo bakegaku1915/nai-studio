@@ -3789,9 +3789,49 @@ const tdTagN=t=>String(t).split(/[,，\n]/).filter(x=>normTag(x).replace(/[:\s]/
 /* NAI Studio holds a copy of this workshop and rolls the combined gacha there, once for each picture. TMB.on = a roll goes into TMB.l: not shown, not copied, not in the history */
 const TMB={on:0,l:[]},NS_IN=!!window.GACHA_ENGINE;
 function tdNsCode(){const o=JSON.parse(shCode().slice(TD_HEAD.length));delete o.mixfav;delete o.nega;delete o.art;return TD_HEAD+JSON.stringify(o)}
+/* ---------- 渡したガチャと今のガチャの違い。保管庫では「渡したあとに変わったもの」、NAI Studioでは「保管庫との違い」を出す。
+   控えには、タグごとに 短い印・ガチャの種類・チェック・名前 だけを持つ ---------- */
+const tdNsH=s=>{let a=0xdeadbeef,b=0x41c6ce57;s=String(s);for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}return(b>>>0).toString(36)+(a>>>0).toString(36)};
+/* 項目の順番や更新時刻の違いは、違いとして数えない */
+const tdNsStr=x=>JSON.stringify(x,(k,v)=>{if(k==='u'||k==='upd'||k==='at'||k==='del')return;if(v&&typeof v==='object'&&!Array.isArray(v))return Object.fromEntries(Object.keys(v).sort().map(q=>[q,v[q]]));return v});
+const TD_NSX={link:'連動ルール',mixset:'プリセット',clash:'矛盾防止',souko:'タグ倉庫'};
+function tdNsNow(){const d=tdData(),o={};for(const k of SH_L)o[k]=k==='fixed'?tdFix():TD_TOP[k].store();o.serif=tdSr();o.gachas=tdGachas();for(const k in TD_NSX)o[k]=d[k]||null;const p=JSON.parse(pfNow());o.pf={t:p.t,q:p.q};return o}
+function tdNsSnap(o){
+ const l={},c=[],h={},fr=[];
+ for(const k of[...SH_L,'serif']){const s=o[k];if(!s||!Array.isArray(s.list))continue;c.push(k);
+  for(const x of s.list){if(!x||!x.t)continue;const id=tdNsH(k+'\n'+tdTopKey(x.t));l[id]=[k,(k==='serif'?x.on:!x.off)?1:0,String(x.jp||x.t).replace(/\s+/g,' ').trim().slice(0,28)];if(x.fr)fr.push(id+x.fr)}}
+ h['出やすさ']=tdNsH(fr.sort().join());
+ for(const k in TD_NSX)h[TD_NSX[k]]=tdNsH(tdNsStr(((o[k]||{}).list)||[]));
+ const t={...((o.pf||{}).t||{})};for(const k in t)if(k==='mixCur'||k==='mixNoCopy'||t[k]==null||typeof t[k]==='object'&&!Object.keys(t[k]).length)delete t[k];   // 画面を開いただけで入る空の設定は数えない
+ h['まとめガチャの設定']=tdNsH(tdNsStr(t));
+ const q0=(o.pf||{}).q||{},q={...q0,off:{...q0.off}};delete q.pos;delete q.copy;for(const[f,k]of Object.entries({li:'light',gf:'gafu',hk:'haikei',fk:'fuku',si:'situ',sk:'shoku',op:'opt'})){if(!q0[f])q.off[k]=1;delete q[f]}h['順番ガチャの設定']=tdNsH(tdNsStr(q));
+ h['自分で作ったガチャ']=tdNsH(tdNsStr((Array.isArray(o.gachas)?o.gachas:[]).map(x=>[x.id,x.name,(x.slots||[]).map(s=>[s.n,s.f])])));
+ return{l,c,h}}
+/* a から b への変化 */
+function tdNsDiff(a,b){
+ const r={on:[],off:[],add:[],del:[],etc:[],n:0},both=new Set(a.c.filter(k=>b.c.includes(k))),nm=k=>k==='serif'?'台詞':k==='fixed'?'固定タグ':(TD_TOP[k]||{}).l||k,row=x=>[nm(x[0]),x[2],x[1]];
+ for(const id in b.l){const y=b.l[id],x=a.l[id];if(!both.has(y[0]))continue;if(!x){if(y[1])r.add.push(row(y))}else if(x[1]!==y[1])r[y[1]?'on':'off'].push(row(y))}
+ /* チェックのないタグの増減は、ガチャの結果に関係しないので出さない */
+ for(const id in a.l)if(a.l[id][1]&&!b.l[id]&&both.has(a.l[id][0]))r.del.push(row(a.l[id]));
+ for(const k in b.h)if(k in a.h&&a.h[k]!==b.h[k])r.etc.push(k);
+ r.n=r.on.length+r.off.length+r.add.length+r.del.length+r.etc.length;return r}
+const TD_NSL=[['on','☑ チェックを入れた'],['off','☐ チェックを外した'],['add','＋ チェック付きで追加した'],['del','－ チェック付きのものを消した']];
+const tdNsSum=r=>[...TD_NSL.filter(([k])=>r[k].length).map(([k,n])=>`${n} ${r[k].length}個`),...(r.etc.length?[`そのほか（${r.etc.join('・')}）`]:[])].join('、');
+const tdNsHtml=r=>!r.n?'<b>変わったところはありません</b>':TD_NSL.filter(([k])=>r[k].length).map(([k,n])=>`<details${r[k].length<=12?' open':''}><summary><b>${n}：${r[k].length}個</b></summary><div class="col" style="gap:2px;margin-top:4px">${r[k].slice(0,300).map(([g,t])=>`<span style="overflow-wrap:anywhere"><span class="mute">${esc(g)}</span>　${esc(t)}</span>`).join('')}${r[k].length>300?`<span class="mute">ほか${r[k].length-300}個</span>`:''}</div></details>`).join('')+(r.etc.length?`<span><b>そのほか：</b>${esc(r.etc.join('・'))}</span>`:'');
+/* 渡した時の控え。この端末だけに置く */
+let NSO;
+async function tdNsOld(){if(NSO===undefined)NSO=await get('kv','nsSent').catch(()=>null)||null;return NSO}
+async function tdNsLine(b){
+ const el=b.querySelector('#nsd');if(!el)return;const o=await tdNsOld();if(!el.isConnected)return;
+ if(!o){el.textContent='';return}await new Promise(r=>setTimeout(r,60));if(!el.isConnected)return;
+ const r=tdNsDiff(o,tdNsSnap(tdNsNow())),at=new Date(o.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+ el.innerHTML=r.n?`<b style="color:var(--bad)">⚠ 渡したあとに変わっています</b><br>${esc(tdNsSum(r))}<br><span class="mute">${at}に渡しました。上のボタンで、内容を見て渡し直せます。</span>`:`<span class="mute">✓ ${at}に渡したあと、変わっていません</span>`}
+const tdNsBtn=()=>NS_IN?'':'<button data-nsgo="1" style="min-height:48px">🤖 NAI Studioにこのガチャを渡す（自動生成用）</button><div id="nsd" style="font-size:13px;overflow-wrap:anywhere"></div>';
 async function tdNsSheet(){
- const t=tdNsCode(),el=sheet(`<h2>🤖 NAI Studioにこのガチャを渡す</h2><p style="margin:0">渡すのは最初の1回だけです。あとはNAI Studioの「実行」を押すだけで、ガチャ→生成→ガチャ→生成…を自動で繰り返します。</p><p style="margin:0">1. 下の「コピー」を押す<br>2. NAI Studioの「マクロ」→「🎲 ガチャで自動生成」を開く<br>3. 「保管庫のガチャを取り込む」を押す</p><div class="col"><button class="pri" id="nsc" style="min-height:52px;font-size:16px">📋 ガチャを全部コピー</button><a href="https://bakegaku1915.github.io/nai-studio/" target="_blank" rel="noopener" style="min-height:44px;display:flex;align-items:center;justify-content:center">NAI Studioを開く</a></div><textarea id="nst" rows="4" aria-label="コピーする内容" hidden></textarea><p class="mute" style="margin:0">タグ、チェック、固定、出やすさ、連動ルール、矛盾防止、プリセットがすべて入ります。保管庫でタグやチェックを変えた時は、もう一度渡してください。</p>`);
- el.querySelector('#nsc').onclick=async()=>{try{await navigator.clipboard.writeText(t);toast('コピーしました。NAI Studioで取り込んでください')}catch(e){const a=el.querySelector('#nst');a.hidden=false;a.value=t;a.select();toast('下の欄を長押しして、全部コピーしてください')}};
+ const old=await tdNsOld(),now=tdNsSnap(tdNsNow()),df=old&&tdNsDiff(old,now);
+ const sent=()=>{NSO={...now,at:Date.now()};put('kv','nsSent',NSO).catch(()=>{});if(!$('#lab').hidden)tdNsLine($('#labBody'))};
+ const t=tdNsCode(),el=sheet(`<h2>🤖 NAI Studioにこのガチャを渡す</h2><p style="margin:0">一度渡せば、あとはNAI Studioの「実行」を押すだけです。チェックなどを変えたときは、もう一度渡してください。</p>${df?`<div class="card col" style="gap:6px"><b>前に渡してから変わったもの</b>${tdNsHtml(df)}</div>`:''}<p style="margin:0">1. 下の「コピー」を押す<br>2. NAI Studioの「マクロ」→「🎲 ガチャで自動生成」を開く<br>3. 初めてなら「保管庫のガチャを取り込む」、渡し直すなら、更新したいガチャを選んで「保管庫との違いを見る」を押す</p><div class="col"><button class="pri" id="nsc" style="min-height:52px;font-size:16px">📋 ガチャを全部コピー</button><a href="https://bakegaku1915.github.io/nai-studio/" target="_blank" rel="noopener" style="min-height:44px;display:flex;align-items:center;justify-content:center">NAI Studioを開く</a></div><textarea id="nst" rows="4" aria-label="コピーする内容" hidden></textarea><p class="mute" style="margin:0">タグ、チェック、固定、出やすさ、連動ルール、矛盾防止、プリセットがすべて入ります。保管庫でタグやチェックを変えた時は、もう一度渡してください。</p>`);
+ el.querySelector('#nsc').onclick=async()=>{try{await navigator.clipboard.writeText(t);sent();toast('コピーしました。NAI Studioで取り込んでください')}catch(e){const a=el.querySelector('#nst');a.hidden=false;a.value=t;a.select();sent();toast('下の欄を長押しして、全部コピーしてください')}};
 }
 function tdMixTab(b){
  tdHdClean(tdMxKinds());tdGKeep();
@@ -3817,7 +3857,7 @@ function tdMixTab(b){
   ${out&&tdHdCount()?`<div class="row" style="gap:8px;flex-wrap:nowrap"><span class="grow">🔒 ${tdHdCount()}個を固定中</span><button data-hdoff="1" style="min-height:44px;flex:none">すべて外す</button></div>`:''}
   ${tdMsCtl()}
   <button class="pri" data-mroll="1" style="min-height:52px;font-size:16px">${tdMsRnd()&&tdMsPool().length&&!tdHdCount()?'🔀 プリセットもランダムで回す':`🎲 ${out?'まとめてもう一度回す':'まとめて回す'}`}</button>
-  ${NS_IN?'':'<button data-nsgo="1" style="min-height:48px">🤖 NAI Studioにこのガチャを渡す（自動生成用）</button>'}
+  ${tdNsBtn()}
   ${out||lk.om||tdMvLeft().any?`<div ${tdFdA('out','')} style="margin-top:24px;border:2px solid var(--accent);border-radius:10px;overflow:hidden">${tdFdH('out',`<b style="display:block;overflow-wrap:anywhere">📝 まとめのプロンプト${tdMsRnd()?(c=>c.p?`<span style="font-weight:400">　🗂 ${esc(c.p.jp)}${c.same?'':' *'}</span>`:'')(tdMsCur()):''}<button data-mcopy="1" style="float:right;min-height:34px;padding:2px 10px;margin:-5px -4px -5px 8px;font-size:13px;color:var(--fg);line-height:1.4">📋 全部コピー</button></b>`,'padding:7px 12px;background:var(--accent);color:var(--on)')}${tdV45(tdMsCur().p)?`<div style="padding:8px 12px 0;background:var(--panel)">🔢 タグ数 <b style="font-size:18px" id="mxtn">${tdTagN(out)}</b>個</div>`:''}${tdMixView(lk)}</div>`:''}
   ${tdLkCard('mix',lk)}
   ${out?tdFxLkCard(lk):''}
@@ -3838,6 +3878,7 @@ function tdMixTab(b){
   else return;
   const p=b.scrollTop;re();b.scrollTop=p;toast(v?'また出るようにしました':'次から出ないようにしました')});
  b.querySelector('#mxon').onchange=e=>{const k=e.target.dataset.mx;if(!k)return;if(e.target.checked)delete off[k];else off[k]=1;tdSave();re()};
+ tdNsLine(b).catch(()=>{});
  b.onclick=e=>{const x=e.target.closest('button');if(!x)return;const d=x.dataset;
   if(x.closest('.mxv')&&(d.mr||d.hold||d.ms!==undefined)){const y=$('.mxv').getBoundingClientRect().top;queueMicrotask(()=>{const n=$('.mxv');if(n)b.scrollTop+=n.getBoundingClientRect().top-y})}
   if(tdFxTap(d,b,re))return;
@@ -4357,7 +4398,7 @@ function tdSeqTab(b,quick){
   <label class="row"><input type="checkbox" id="sqc"${q.copy?' checked':''}>「次へ」「戻る」と同時にコピーする</label>
   ${tdLkCard('seq',lk)}${lk.blind?`<span class="mute" style="overflow-wrap:anywhere">🧍 ${esc(lk.blind.by)}で${lk.blind.how}ため省きました：${esc(lk.blind.cut.join('、'))}</span>`:''}${lk.clcut?.length?`<span class="mute" style="overflow-wrap:anywhere">🛠 自分で決めた矛盾のため省きました：${esc(lk.clcut.join('、'))}</span>`:''}
   <pre style="white-space:pre-wrap">${esc(out)}</pre>
-  <div class="row"><button class="pri" data-qcopy="1">まとめてコピー</button><button data-qadd="1">プロンプトに追加</button><button data-qtop="1">最初から</button></div>`:'<span class="mute">出せるタグがありません。下のガチャにチェックを付け、それぞれのガチャの画面で出すタグを選んでください。</span>'}
+  <div class="row"><button class="pri" data-qcopy="1">まとめてコピー</button><button data-qadd="1">プロンプトに追加</button><button data-qtop="1">最初から</button></div>${tdNsBtn()}`:'<span class="mute">出せるタグがありません。下のガチャにチェックを付け、それぞれのガチャの画面で出すタグを選んでください。</span>'}
  </div>
  <div class="card" id="sql">
   <b>今の位置</b><span class="mute">上ほどゆっくり進みます。チェックを外したガチャは飛ばします。タグの欄をタップすると、好きな位置へ移れます。</span>
@@ -4370,7 +4411,9 @@ function tdSeqTab(b,quick){
  b.querySelector('#sql').onchange=e=>{const d=e.target.dataset;
   if(d.qo){if(e.target.checked)delete q.off[d.qo];else q.off[d.qo]=1;tdSqKeep(st);return re()}
   if(d.qp){st.find(x=>x.k===d.qp).i=+e.target.value;tdSqKeep(st);re()}};
+ tdNsLine(b).catch(()=>{});
  b.onclick=e=>{const x=e.target.closest('button');if(!x)return;const d=x.dataset;
+  if(d.nsgo)return tdNsSheet();
   if(d.gs){GR.id=d.gs;return tdGachaTab(b)}
   if(d.gsort)return tdSortSheet('seq','🔁 順番ガチャの順番','下にあるガチャほど早く進みます。',[{id:'k',name:'ガチャの順番',get:tdSqOrd,set:o=>{tdSq().ord=o;tdSave();re()},lab:k=>`${tdSqC(k).icon} ${tdSqC(k).l}`}]);
   if(d.qs){const r=tdSqStep(st,+d.qs);delete LK.pick.seq;tdSqKeep(st);tdHist('seq','🔁 順番',tdSqOut(st));if(q.copy)copy(tdSqOut(st));re();

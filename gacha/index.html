@@ -2700,6 +2700,12 @@ window.GE=(()=>{
  const btn=()=>$('#labBody [data-mroll="1"]');
  return{ready,
   at:()=>+cfg.geAt||0,
+  /* コピーした保管庫の中身と、いま持っている中身の違い。own は、取り込んだあとにこの端末で変えたもの */
+  diff(text){
+   const i=String(text||'').indexOf(TD_HEAD);if(i<0)return{err:'これはガチャのデータではありません。保管庫の「NAI Studioにこのガチャを渡す」でコピーしてください'};
+   let o;try{o=JSON.parse(text.slice(i+TD_HEAD.length).trim())}catch(e){return{err:'データが途中で切れています。保管庫でもう一度コピーしてください'}}
+   tdBlUp(o);const r=tdNsDiff(tdNsSnap(tdNsNow()),tdNsSnap(o));return{n:r.n,sum:tdNsSum(r),html:tdNsHtml(r),from:String(o.from||'').slice(0,20)}},
+  own(){if(!cfg.geSnap)return null;const r=tdNsDiff(cfg.geSnap,tdNsSnap(tdNsNow()));return{n:r.n,sum:tdNsSum(r),html:tdNsHtml(r)}},
   show(k){closeSheet();lab(k);labRender()},
   async take(text){
    await ready;const i=String(text||'').indexOf(TD_HEAD);if(i<0)return'これはガチャのデータではありません。保管庫の「NAI Studioにこのガチャを渡す」でコピーしてください';
@@ -2708,7 +2714,7 @@ window.GE=(()=>{
    cfg.tagdict={ed:{},ext:{}};tdCache=null;
    try{r=await shTake(text,false)}catch(e){console.error(e)}
    if(r===-1){cfg=JSON.parse(old);tdCache=null;return'読み取れませんでした。保管庫でもう一度コピーしてください'}
-   tdData().mixNoCopy=1;cfg.geAt=Date.now();await keep();GR.id='mix';L.tab='gacha';$('#lab').hidden=false;labRender();return''},
+   tdData().mixNoCopy=1;cfg.geAt=Date.now();cfg.geSnap=tdNsSnap(tdNsNow());await keep();GR.id='mix';L.tab='gacha';$('#lab').hidden=false;labRender();return''},
   /* 回せるガチャの一覧。n は出せるタグの数 */
   kinds(){
    const K=tdMxKinds(),l=[{id:'mix',name:'🎲 まとめガチャ'}],q=tdSqState().filter(x=>x.on);if(q.length)l.push({id:'seq',name:'🔁 順番ガチャ',say:q.map(x=>tdSqC(x.k).l+x.all.length+'個').join(' → '),...seqN()});
