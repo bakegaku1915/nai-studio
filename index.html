@@ -132,6 +132,9 @@ button.done{color:var(--good);border-color:var(--good)}
 .hp{margin:0}.hp dt{font-weight:700;margin-top:10px;overflow-wrap:anywhere}.hp dd{margin:2px 0 0}
 .now{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
 .tip{border-left:3px solid var(--accent);padding-left:10px}
+.mstep{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.mex mark{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit;border-radius:3px;font-weight:700}
+.mtp{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;gap:2px}
 .tmx{width:100%;border-collapse:separate;border-spacing:2px;table-layout:fixed;font-variant-numeric:tabular-nums;font-size:12px;text-align:center}
 .tmx th{font-weight:400;color:var(--mute);padding:2px 0;white-space:nowrap}.tmx td{height:28px;padding:0;border-radius:4px;background:color-mix(in srgb,var(--accent) var(--p,0%),var(--panel));cursor:pointer}
 .tmx td.no{background:none;color:var(--mute);cursor:default}.tmx td.few{color:var(--mute);background:var(--panel);outline:1px dashed var(--line);outline-offset:-1px}.tmx td.sel{outline:2px solid var(--fg);outline-offset:-2px}
@@ -245,24 +248,26 @@ button.done{color:var(--good);border-color:var(--good)}
 
 <section id="p-batch" class="col" hidden>
  <h2 style="margin-top:0">マクロ</h2>
- <p class="mute">表情やポーズのリストを登録しておくと、1つずつ差し替えながら自動で順番に生成します。途中で止めても続きから再開できます。</p>
- <div class="row"><button id="mNew" class="pri">マクロを作る</button><button id="mChain">続けて実行</button></div>
+ <p class="mute" style="margin:0">同じ絵のまま、表情やポーズなどだけを変えて、自動で何枚も作る機能です。</p>
+ <div class="row"><button id="mTpl" class="pri">おすすめから作る</button><button id="mNew">自分で作る</button><button id="mChain">複数のマクロを順番に実行</button></div>
  <div id="medit" class="lib" hidden></div>
  <div id="mlist" class="col"></div>
  <div id="mrun" class="lib" hidden></div>
  <div class="row"><button id="mstop" class="bad" hidden>停止</button></div>
  <div id="mst" class="st mute" role="status"></div>
  <div id="mres" class="res"></div>
- <h2>バリエーションを比べる（A/B）</h2>
+ <details id="abBox"><summary>少しだけ変えて見比べる（A/B）</summary><div class="col">
  <p class="mute">プロンプトの中で <b>&lt;blue hair|red hair|green hair&gt;</b> のように「|」で区切ると、その部分だけ入れ替えた画像をまとめて作ります。複数あれば、組み合わせのすべてを作ります（最大24通り）。設定は「生成」タブの内容を使います。</p>
  <label>テンプレート<textarea id="btpl" placeholder="1girl, <blue hair|red hair|green hair>, rain, night"></textarea></label>
  <div class="row"><button id="bLoad">生成タブのプロンプトを読み込む</button><span id="bcount" class="mute" style="align-self:center"></span></div>
  <label class="inline"><input type="checkbox" id="bsame" checked>同じシードで比べる（違いがわかりやすい）</label>
  <div class="row"><button id="bRun" class="pri" style="flex:1 1 60%">比べて生成</button></div>
- <h2>順番に生成（キュー）</h2>
+ </div></details>
+ <details id="qBox"><summary>違う設定をためて順番に生成（キュー）</summary><div class="col">
  <p class="mute">今の「生成」タブの設定をキューに積んで、まとめて順番に生成します。途中で止まっても続きから再開でき、通信が切れたときは自動でやり直します。アプリを開いている間だけ動きます。</p>
  <div class="row"><button id="qAdd">今の設定をキューに追加</button><button id="qRun" class="pri">キューを実行</button><button id="qRestart" hidden>最初から実行</button><button id="qClear" class="bad">空にする</button></div>
  <div id="qlist" class="col"></div>
+ </div></details>
  <div class="row"><button id="bstop" hidden>停止</button></div>
  <div id="bst" class="st mute" role="status"></div>
  <div id="bres" class="res"></div>
@@ -2024,51 +2029,92 @@ function mApply(m,base,chars,picks){
  for(let t=1;t<=need;t++){const q=rest(t),c=ch[t-1];if(q.length)ch[t-1]={...c,on:true,prompt:cat(c.on?c.prompt:'',q)}}
  return{prompt:cat(prompt,rest(0)),chars:ch};
 }
-const MODES=[['combo','全部の組み合わせを順番に'],['zip','同じ行どうしを組にして順番に'],['rand','毎回ランダムに選ぶ']];
+const MODES=[['combo','すべての組み合わせを作る'],['zip','上から1行ずつセットで使う'],['rand','毎回ランダムに選ぶ']];
+const MODEH={combo:'例：表情3個 × ポーズ2個 なら、6枚できます。',zip:'例：1枚目は各リストの1行目どうし、2枚目は2行目どうしを使います。',rand:'例：1枚ごとに、各リストからくじ引きで1つずつ選びます。枚数は下の「詳しい設定」で決められます。'};
 function drawM(){
  $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
-  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}・${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button><button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。</p>';
+  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button><button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
+ $('#mChain').hidden=MACROS.length<2&&!chainLeft().length;
 }
+/* おすすめ：[名前, 説明, リスト, 選び方, 同じシード, 上限] */
+const MTPL=[
+ ['表情差分','同じキャラで、表情だけを変えて8枚',[['表情','smile\nlaughing, open mouth\nangry, frown\ncrying, tears\nsurprised, wide-eyed\nembarrassed, blush\npout\nsleepy, half-closed eyes']],'combo',true,0],
+ ['ポーズ差分','立つ・座る・走るなど、ポーズを変えて8枚',[['ポーズ','standing\nsitting\nlying, on back\nkneeling\nrunning\njumping\narms up\ncrossed arms']],'combo',false,0],
+ ['アングルと構図','撮る向き4つ × 映る範囲3つで12枚。一番いい構図を探したいとき',[['アングル','from front\nfrom side\nfrom above\nfrom below'],['構図','portrait\nupper body\nfull body']],'combo',false,0],
+ ['服装差分','服を着せ替えて8枚',[['服装','school uniform\nmaid\nkimono\nhoodie, shorts\nwhite dress\nbusiness suit\nsweater, long skirt\nchina dress']],'combo',true,0],
+ ['時間帯と光','朝・夕方・夜など、光の雰囲気を変えて6枚',[['光','morning, sunlight\nsunset, orange sky\nnight, moonlight\nbacklighting\nrain, overcast\nneon lights, night']],'combo',true,0],
+ ['場面めぐり','場所・動作・表情をセットで変えて5枚。ストーリー風に',[['場所','bedroom, morning\nclassroom\ncafe\nbeach, sunset\nnight sky, outdoors'],['動作','stretching, arms up\nsitting, holding pencil\nholding cup\nwalking, looking back\nlooking up'],['表情','sleepy\nbored\nsmile\nlaughing\nlight smile']],'zip',false,0],
+ ['おまかせ20枚','表情・ポーズ・アングルをくじ引きで。意外な組み合わせを探したいとき',[['表情','smile\nlaughing\nembarrassed, blush\nsurprised\npout\nserious'],['ポーズ','standing\nsitting\nlying\nrunning\narms up\nleaning forward'],['アングル','from front\nfrom side\nfrom above\nfrom below\nfrom behind, looking back']],'rand',false,20]];
+function tplSheet(){
+ const el=sheet(`<h2 style="margin-top:0">おすすめから作る</h2><p class="mute">選ぶと中身の入った作成画面が開きます。まだ生成は始まりません。中身は自由に書き換えられます。</p><div class="col">${MTPL.map((t,i)=>`<button class="mtp" data-tp="${i}"><b>${t[0]}</b><span class="mute">${t[1]}</span></button>`).join('')}</div>`);
+ el.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>{const[name,,lists,mode,same,max]=MTPL[+b.dataset.tp];closeSheet();openMed(null,{name,mode,same,max,lists:lists.map(([name,raw])=>({name,to:0,raw}))})});
+}
+$('#mTpl').onclick=tplSheet;
+const mItems=raw=>raw.split('\n').map(x=>x.trim().replace(/,\s*$/,'')).filter(Boolean);
 function readMed(){const q=n=>$('#medit').querySelector(`[name=${n}]`);
- MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;MED.same=q('same').checked;
+ MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;MED.same=q('same').checked;MED.open=$('#medit').querySelector('#mmore').open;
  MED.lists=[...$('#medit').querySelectorAll('[data-l]')].map(d=>({name:d.querySelector('input').value.trim(),to:+d.querySelector('[data-to]').value,raw:d.querySelector('textarea').value}));
+}
+/* 入力に合わせて「できあがりの確認」だけを書き直す（入力欄は作り直さない） */
+function drawMprev(){
+ const e=$('#mprev');if(!e||!MED)return;
+ $('#medit').querySelectorAll('[data-l]').forEach((d,i)=>{d.querySelector('[data-c]').textContent=mItems(MED.lists[i].raw).length+'個'});
+ $('#mmh').textContent=MODEH[MED.mode];
+ const all=MED.lists.map(l=>({...l,items:mItems(l.raw)}));
+ if(!all.length||all.some(l=>!l.items.length)){e.innerHTML='<p class="mute" style="margin:0">すべてのリストに中身を入れると、ここに枚数とできあがりの例が出ます。</p>';return}
+ const m=cleanM({...MED,lists:all,pos:0}),s=MED.src==='keep'&&MED.s?MED.s:collect(),base=MED.prompt||s.prompt||'',t=mTotal(m),n=Math.min(t,mLim(m)),picks=[];
+ for(let i=0;i<Math.min(3,n);i++)picks.push(mPicks(m,i*m.n));
+ const show=picks.slice(0,Math.ceil(n/m.n)),hi=x=>esc(x).replace(/\u0001/g,'<mark>').replace(/\u0002/g,'</mark>'),ex=mApply(m,base,s.chars,picks[0].map(x=>'\u0001'+x+'\u0002'));
+ e.innerHTML=`<b>${n>=INF?'止めるまで作り続けます':`${m.mode==='combo'&&all.length>1?all.map(l=>esc(l.name||'リスト')+l.items.length+'個').join(' × ')+(m.n>1?` × ${m.n}枚ずつ`:'')+' ＝ ':''}全部で${nText(t)}`}</b>${n<t&&n<INF?`<div class="mute">1回の実行で${nText(n)}ずつ作ります</div>`:''}
+ <div class="mute">${show.map((p,i)=>`${m.mode==='rand'?'例':i*m.n+1+'枚目'}：${p.map(esc).join(' ／ ')}`).join('<br>')}${n>show.length*m.n?'<br>…':''}</div>
+ <div class="mute">${m.mode==='rand'?'例のプロンプト':'1枚目のプロンプト'}（色の部分が入れ替わります）</div><pre class="mex">${hi(ex.prompt)}${ex.chars.map((c,i)=>c.on&&c.prompt.trim()?`\n\n［${i+1}人目］${hi(c.prompt)}`:'').join('')}</pre>
+ ${base.trim()?'':'<p style="color:var(--bad);margin:0">「生成」タブのプロンプトがまだ空です。実行する前に、キャラや画風を書いてください。</p>'}`;
 }
 function drawMed(){
  const e=$('#medit'),m=MED;e.hidden=!m;if(!m){e.innerHTML='';return}
- e.innerHTML=`<b>${m.isNew?'マクロを作る':'マクロを編集'}</b>${field('マクロの名前','name',m.name)}
- <label>元のプロンプト（空欄なら「生成」タブの内容を使う）<textarea name="prompt" placeholder="1girl, 【表情】, 【ポーズ】, night">${esc(m.prompt)}</textarea></label>
- <p class="mute" style="margin:0">【リスト名】と書いた場所に、リストの中身が入ります（キャラクタープロンプトの中でも使えます）。書かなければ「入れる先」の最後に足します。</p>
- <p class="mute" style="margin:0">「1人目」などを選ぶと、「生成」タブのキャラクタープロンプトの、その番号のキャラに入ります。まだいないキャラは自動で作ります。</p>
- ${m.lists.map((l,i)=>`<div class="col" data-l="${i}" style="border-top:1px solid var(--line);padding-top:8px"><div class="row"><label>リスト名<input value="${esc(l.name)}"></label><button data-e="rm" data-i="${i}" class="bad">リストを外す</button></div><label>入れる先<select data-to>${[0,1,2,3,4,5,6].map(t=>`<option value="${t}"${t===(l.to||0)?' selected':''}>${toName(t)}</option>`).join('')}</select></label><label>中身（1行に1つ）<textarea placeholder="smile&#10;crying&#10;angry">${esc(l.raw)}</textarea></label></div>`).join('')}
- <div class="row"><button data-e="add">リストを追加</button></div>
- ${pick('選び方','mode',m.mode,MODES)}
- <div class="row">${field('1組の枚数','n',m.n,'number','inputmode="numeric" min="1" max="20"')}${field('1回の上限（空欄なら上限なし）','max',m.max||'','number','inputmode="numeric" min="1" placeholder="上限なし"')}${field('間隔（2〜60秒）','wait',m.wait,'number','inputmode="numeric" min="2" max="60"')}</div>
+ const multi=CHARS.some(c=>c.on)||m.lists.some(l=>l.to),to=l=>`<label>入れる相手<select data-to>${[0,1,2,3,4,5,6].map(t=>`<option value="${t}"${t===(l.to||0)?' selected':''}>${t?t+'人目のキャラ':'絵全体（ふつうはこれ）'}</option>`).join('')}</select></label>`;
+ e.innerHTML=`<b>${m.isNew?'マクロを作る':'マクロを編集'}</b>
+ <p class="mute" style="margin:0">キャラや画風は「生成」タブに書いたものをそのまま使います。ここでは、変えたい部分だけを決めます。</p>
+ <div class="mstep"><b>1. 変えたいものを書く</b>
+ ${m.lists.map((l,i)=>`<div class="lib" data-l="${i}"><div class="row"><label>何を変える？<input value="${esc(l.name)}" placeholder="表情"></label><button data-e="rm" data-i="${i}" class="bad">外す</button></div><label><span class="bar"><span style="flex:1">候補（1行に1つ）</span><span class="mute" data-c></span></span><textarea placeholder="smile&#10;crying&#10;angry">${esc(l.raw)}</textarea></label>${multi?to(l):`<details><summary class="mute">2人以上の絵で、1人だけ変えたいとき</summary>${to(l)}</details>`}</div>`).join('')}
+ <div class="row"><button data-e="add">＋ 変えたいものを増やす</button></div></div>
+ <div class="mstep"><b>2. 組み合わせ方</b>${pick('選び方','mode',m.mode,MODES)}<p class="mute" id="mmh" style="margin:0"></p></div>
+ <div class="mstep"><b>3. できあがりの確認</b><div id="mprev" class="col"></div></div>
+ <details id="mmore"${m.open?' open':''}><summary>詳しい設定（そのままでも使えます）</summary><div class="col">
+ <div class="row">${field('同じ内容で何枚ずつ','n',m.n,'number','inputmode="numeric" min="1" max="20"')}${field('1回に作る枚数','max',m.max||'','number','inputmode="numeric" min="1" placeholder="制限なし"')}${field('1枚ごとの待ち時間（2〜60秒）','wait',m.wait,'number','inputmode="numeric" min="2" max="60"')}</div>
+ <label class="inline"><input type="checkbox" name="same"${m.same?' checked':''}>全部同じシードで作る（構図が大きく変わりにくくなります）</label>
  ${pick('モデルやサイズなどの設定','src',m.src,[['tab','実行するときの「生成」タブに合わせる'],...(m.s?[['keep','このマクロに保存済みの設定を使う']]:[]),['save','今の「生成」タブの設定をこのマクロに保存する']])}
- <label class="inline"><input type="checkbox" name="same"${m.same?' checked':''}>全部同じシードで作る</label>
- <div class="row"><button data-e="ok" class="pri">保存</button><button data-e="no">やめる</button></div>`;
+ <label>このマクロ専用のプロンプト（空欄なら「生成」タブのものを使う）<textarea name="prompt" placeholder="1girl, 【表情】, 【ポーズ】, night">${esc(m.prompt)}</textarea></label>
+ <p class="mute" style="margin:0">候補は、ふつうはプロンプトの最後に入ります。途中に入れたいときは、プロンプトの中の入れたい場所に【表情】のように書きます。</p></div></details>
+ ${field('マクロの名前（空欄なら自動で付けます）','name',m.name)}
+ <div class="row"><button data-e="run" class="pri">保存して実行へ</button><button data-e="ok">保存だけ</button><button data-e="no">やめる</button></div>`;
+ drawMprev();
 }
-function openMed(m){
+function openMed(m,tpl){
  if(MED&&!confirm('編集中の内容を破棄しますか？'))return;
- MED=m?{...m,isNew:false,src:m.s?'keep':'tab',lists:m.lists.map(l=>({name:l.name,to:l.to,raw:l.items.join('\n')}))}:{id:nid(),isNew:true,name:'',prompt:'',lists:[{name:'表情',to:0,raw:''}],mode:'combo',n:1,max:0,wait:3,same:false,s:null,src:'tab'};
+ MED=m?{...m,isNew:false,src:m.s?'keep':'tab',lists:m.lists.map(l=>({name:l.name,to:l.to,raw:l.items.join('\n')}))}:{id:nid(),isNew:true,name:'',prompt:'',lists:[{name:'表情',to:0,raw:''}],mode:'combo',n:1,max:0,wait:3,same:false,s:null,src:'tab',...tpl};
+ MED.open=!!MED.prompt;
  drawMed();$('#medit').scrollIntoView({block:'start'});scrollBy(0,-70);
 }
 $('#mNew').onclick=()=>openMed(null);
+for(const n of['input','change'])$('#medit').addEventListener(n,()=>{if(MED){readMed();drawMprev()}});
 $('#medit').onclick=e=>{
  const b=e.target.closest('[data-e]');if(!b)return;const a=b.dataset.e;
  if(a==='no'){MED=null;return drawMed()}
  readMed();
  if(a==='add'){if(MED.lists.length>=8)return toast('リストは8個までです');MED.lists.push({name:['表情','ポーズ','構図','アングル','服装','背景','キャラ','照明'].find(n=>!MED.lists.some(l=>l.name===n))||'リスト',to:0,raw:''});return drawMed()}
  if(a==='rm'){MED.lists.splice(+b.dataset.i,1);return drawMed()}
- const lists=MED.lists.map(l=>({name:l.name,to:l.to,items:l.raw.split('\n').map(x=>x.trim().replace(/,\s*$/,'')).filter(Boolean)}));
- if(!MED.name)return toast('マクロの名前を入れてください');
- if(lists.some(l=>!l.name))return toast('リスト名を入れてください');
- if(new Set(lists.map(l=>l.name)).size<lists.length)return toast('同じ名前のリストがあります');
- const no=lists.find(l=>!l.items.length);if(no)return toast('「'+no.name+'」の中身が空です');
+ const lists=MED.lists.map(l=>({name:l.name,to:l.to,items:mItems(l.raw)}));
+ if(!lists.length)return toast('変えたいものを1つ以上入れてください');
+ if(lists.some(l=>!l.name))return toast('「何を変える？」を入れてください');
+ if(new Set(lists.map(l=>l.name)).size<lists.length)return toast('「何を変える？」に同じ名前があります');
+ const no=lists.find(l=>!l.items.length);if(no)return toast('「'+no.name+'」の候補が空です');
+ if(!MED.name){const b=lists.map(l=>l.name).join('×');let k=b,i=2;while(MACROS.some(x=>x.name===k&&x.id!==MED.id))k=b+' '+i++;MED.name=k}
  const old=MACROS.find(x=>x.id===MED.id),m=cleanM({...MED,lists,s:MED.src==='save'?collect():MED.src==='keep'?MED.s:null});
  // 並びが変わったら、途中の番号は意味がなくなるので最初に戻す
  if(old)m.pos=mSig(old)===mSig(m)?old.pos:0;
  if(old)MACROS[MACROS.indexOf(old)]=m;else MACROS.unshift(m);
- saveM();MED=null;drawMed();drawM();toast('保存しました');
+ saveM();MED=null;drawMed();drawM();toast('保存しました');if(a==='run')askMacro(m);
 };
 $('#mlist').onclick=e=>{
  const b=e.target.closest('[data-m]'),m=b&&MACROS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!m)return;
@@ -2082,7 +2128,7 @@ $('#mlist').onclick=e=>{
 function mPrep(m){
  const s=eff({...(m.s||collect()),count:1}),base=m.prompt||s.prompt,total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total,warn=[];
  const bad=[...[base,...(s.chars||[]).filter(c=>c.on).flatMap(c=>[c.prompt,c.uc])].join('\n').matchAll(/【([^】]+)】/g)].find(x=>!m.lists.some(l=>l.name===x[1].trim()));
- if(bad)return{err:'「'+bad[1]+'」というリストがありません'};
+ if(bad)return{err:'プロンプトに【'+bad[1]+'】がありますが、マクロの「変えたいもの」に「'+bad[1]+'」がありません'};
  const err=check({...s,...mApply(m,base,s.chars,mPicks(m,0))});if(err)return{err};
  const x=extraOf(s),w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||s.steps);
  if(w*h>1048576||st>28)warn.push('サイズかステップ数が大きいため、OpusでもAnlasを使います。');
@@ -2129,7 +2175,7 @@ function askMacro(m){
   const f=+b.dataset.go,c={id:m.id,sig:mSig(m),from:f,n:n(f),done:0};
   if(!add){closeSheet();return runChain([c],true,true)}
   if(!RUN){closeSheet();return toast('先に終わったため、追加できませんでした。もう一度「実行」を押してください')}
-  if(!RUN.saved&&chainLeft().length&&!confirm('前回の「続けて実行」の残りは消えます。追加しますか？'))return;
+  if(!RUN.saved&&chainLeft().length&&!confirm('前回の「複数のマクロを順番に実行」の残りは消えます。追加しますか？'))return;
   RUN.add(c,m,q);closeSheet();toast(`「${m.name}」を次に追加しました`)});
 }
 /* マクロの連続実行。CHAIN は途中で止まったときの残り（マクロごとに from から n 枚中 done 枚まで済み） */
@@ -2139,7 +2185,7 @@ function chainSheet(){
  if(busy)return;if(!MACROS.length)return toast('先にマクロを作ってください');
  CPICK=CPICK.filter(id=>MACROS.some(m=>m.id===id));
  const left=chainLeft(),ln=left.reduce((a,c)=>a+c.n-c.done,0),by=id=>MACROS.find(m=>m.id===id);
- const el=sheet(`<h2 style="margin-top:0">マクロを続けて実行</h2>${left.length?`<div class="lib"><b>前回の続きがあります（残り${ln>=INF?'上限なし':ln+'枚'}）</b><div class="mute">${left.map(c=>esc(by(c.id).name)+' '+(c.n>=INF?'上限なし':c.n-c.done+'枚')).join(' → ')}</div><div class="row"><button class="pri" id="cres">前回の続きから</button></div></div>`:''}
+ const el=sheet(`<h2 style="margin-top:0">複数のマクロを順番に実行</h2>${left.length?`<div class="lib"><b>前回の続きがあります（残り${ln>=INF?'上限なし':ln+'枚'}）</b><div class="mute">${left.map(c=>esc(by(c.id).name)+' '+(c.n>=INF?'上限なし':c.n-c.done+'枚')).join(' → ')}</div><div class="row"><button class="pri" id="cres">前回の続きから</button></div></div>`:''}
  <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div>${HISW}${guardHtml()}<div class="row"><button class="pri" id="cgo">始める</button></div>`);
  let plan=[];
  const draw=()=>{
