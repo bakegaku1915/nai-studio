@@ -1,7 +1,7 @@
 // アプリ本体だけをキャッシュする。NovelAIへの通信は一切キャッシュしない。
 // 版を上げるときは、index.html の VER も同じにする
-const CACHE = 'nai-studio-v91';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './gacha/index.html', './gacha/tagdict.js'];
+const CACHE = 'nai-studio-v92';
+const FILES = ['./', './index.html', './ver.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './gacha/index.html', './gacha/tagdict.js'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));

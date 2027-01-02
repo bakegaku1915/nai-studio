@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<script src="ver.js" data-v="92"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1723,7 +1724,7 @@ async function saveBlob(blob,name){
 /* 前に保存した画像が混ざっていたら、保存する前に確かめる。返すのは保存する画像（やめたときは何も起きない）。
    iPhoneの保存画面は、ボタンを押した直後にしか開けないので、confirm ではなく画面内のボタンで聞く */
 function askSaved(rs){
- const old=rs.filter(r=>r.saved),nw=rs.filter(r=>!r.saved);if(!old.length)return Promise.resolve(rs);
+ const old=rs.filter(r=>r.saved),nw=rs.filter(r=>!r.saved);if(!old.length||window.NOF&&NOF('ask'))return Promise.resolve(rs);
  return new Promise(ok=>{
   const el=sheet(`<h2 style="margin-top:0">${rs.length===1?'この画像は保存済みです':`${old.length}枚は保存済みです`}</h2><p class="mute">${rs.length===1?(svTxt(rs[0])?svTxt(rs[0])+'に保存しました。':'')+'もう一度保存すると、同じ画像が2枚になります。':nw.length?`選んだ${rs.length}枚のうち、まだ保存していないのは${nw.length}枚です。`:`選んだ${rs.length}枚は、すべて保存済みです。`}</p><div class="col">${nw.length?`<button class="pri" data-sv="new">まだの${nw.length}枚だけ保存</button>`:''}<button data-sv="all">${rs.length===1?'もう一度保存する':`保存済みも含めて${rs.length}枚を保存`}</button></div>`);
   el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=e=>{e.stopPropagation();closeSheet();ok(b.dataset.sv==='new'?nw:rs)});
@@ -3688,8 +3689,8 @@ window.addEventListener('online',()=>sySoon(1000));
 syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
-   VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v91';let updN='',updGo=false,updAt=0;
+   VER は sw.js の版と必ず同じにする（手順は CLAUDE.md）。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
+const VER='v92';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
