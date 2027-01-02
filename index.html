@@ -314,9 +314,10 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
  <label>ネガティブの初期値<textarea id="defneg" style="min-height:64px"></textarea></label>
  <div class="row"><button id="pExp">プリセット・帳・マクロを書き出す</button><button id="pImp">読み込む</button></div>
  <h2>複数の端末で共有</h2>
- <p class="mute" style="margin:0">マクロ・プリセット・帳・キャラ名の登録などを、iPhoneやAndroid、パソコンの間で自動でそろえます。画像と履歴は共有しません。</p>
+ <p class="mute" style="margin:0">マクロ・ガチャの中身・ポーション・キャラクター参照・プリセット・帳・キャラ名の登録などを、iPhoneやAndroid、パソコンの間で自動でそろえます。</p>
  <div class="row"><button id="syBtn">共有の設定</button><button id="syNow" hidden>今すぐそろえる</button></div>
  <p id="syS" class="mute" style="margin:0" role="status"></p>
+ <div id="hsW" hidden><label class="inline"><input type="checkbox" id="hsOn">生成した画像と履歴も共有する</label><p class="mute" style="margin:4px 0">ほかの端末で作った画像が、この端末の履歴にも入ります（新しい順に約300枚まで）。通信量が多いので、最初はWi-Fiがおすすめです。画像を削除しても、ほかの端末に届いた分は消えません。</p><p id="hsS" class="mute" style="margin:0" role="status"></p></div>
  <input type="file" id="pFile" accept="application/json,.json" hidden>
  <div class="row"><button id="hTxt">履歴のプロンプトをテキストで保存</button><button id="hClear" class="bad">履歴をすべて削除</button></div>
  <p id="usage" class="mute"></p>
@@ -443,7 +444,8 @@ const markTx=sideDb('nai-studio-marks','mark');
 const dbAll=async()=>{const all=await tx('readonly',s=>s.getAll()),m=new Map((await markTx('readonly',s=>s.getAll())).map(x=>[x.id,x]));for(const r of all){const x=m.get(r.id);if(x)Object.assign(r,x)}return all};
 const dbPut=r=>tx('readwrite',s=>s.put(r));
 /* 1項目だけ書き換える（古い写しで♥や保存済みを上書きしない）。画面の印も合わせて直す */
-async function patchRec(rec,ch){
+async function patchRec(rec,ch,rx){
+ if('fav'in ch&&!rx)hsFav(rec.id,ch.fav);
  Object.assign(rec,ch);
  for(const b of BOXES)for(const c of $('#'+b).children)if(c._rec&&c._rec.id===rec.id){Object.assign(c._rec,ch);cardMarks(c)}
  hList.forEach((h,i)=>{if(h.id===rec.id){Object.assign(h,ch);const b=$('#hgrid').querySelector(`[data-i="${i}"]`);if(b)gridMarks(b,h)}});
@@ -802,7 +804,7 @@ $('#impFile').onchange=async e=>{
 
 /* ---------- ポーション（Vibe Transfer） ---------- */
 // 1枚ずつIndexedDB('vibe')に保存：{id,name,src(元画像PNG|null),thumb,enc:{'v4-5full|1.00':base64},ie,str,on,at}
-let VIBES=[],VOLD=[],vUrls=[];   // VOLD：一覧からは消したが、履歴の画像で使っているため控えてあるもの（kind:'old'）
+let VIBES=[],VOLD=[],vUrls=[],vOk=false;   // VOLD：一覧からは消したが、履歴の画像で使っているため控えてあるもの（kind:'old'）
 const isV4=m=>/diffusion-[4-9]/.test(m||'');
 const vkey=m=>'v'+String(m).replace(/^nai-diffusion-/,'').replace(/-(full|curated)$/,'$1');
 const ie2=x=>(Math.round((+x||0)*100)/100).toFixed(2);
@@ -861,7 +863,8 @@ async function prepImage(blob){
 }
 async function loadVibes(){
  let all=[],old=[];
- for(let i=0;;i++)try{all=[];old=[];for(const id of await tx('readonly',s=>s.getAllKeys(),'vibe')){const r=await vRaw(id);if(!r)continue;if(Object.values(r).some(x=>x instanceof Blob))old.push(r);all.push(vUnpack(r))}break}catch(e){if(i>1){all=[];old=[];toast('保存したポーションを読み込めませんでした。アプリを閉じて開き直してください');break}await sleep(400)}
+ for(let i=0;;i++)try{all=[];old=[];for(const id of await tx('readonly',s=>s.getAllKeys(),'vibe')){const r=await vRaw(id);if(!r)continue;if(Object.values(r).some(x=>x instanceof Blob))old.push(r);all.push(vUnpack(r))}break}catch(e){if(i>1){all=null;toast('保存したポーションを読み込めませんでした。アプリを閉じて開き直してください');break}await sleep(400)}
+vOk=!!all;all=all||[];if(!vOk)old=[];   // 読めなかったのを「全部消した」と取り違えて、ほかの端末から消さないため
  all.sort((a,b)=>a.at-b.at);
  (async()=>{for(const v of old)try{await vHeal(v)}catch(e){}})();
  VIBES=all.filter(v=>!v.kind);VOLD=all.filter(v=>v.kind==='old');if(VOLD.length)vPurge().catch(()=>{});CREFS=all.filter(v=>v.kind==='cref');SRC=all.find(v=>v.kind==='i2i')||null;drawVibes();drawCrefs();drawSrc();drawCost()}
@@ -1502,15 +1505,16 @@ async function keepRec(blob,s,seed,label,ms,mr){
   settings:{prompt:s.prompt,negative:s.negative,model:s.model,w:s.w,h:s.h,steps:s.steps,scale:s.scale,rescale:+s.rescale||0,sampler:s.sampler,noise_schedule:s.noise_schedule,qp:s.qp||'none',ucp:s.ucp||'none',vplus:!!s.vplus&&/diffusion-[34]/.test(s.model),tbg:!!s.tbg&&/diffusion-5/.test(s.model),...(eco?{eco:true}:{}),seed:String(seed),extra:s.extra,vibes:s.vibes||[],vnorm:s.vnorm!==false,crefs:s.crefs||[],chars:charsOn(s),coords:!!s.coords,...(s.i2i?{i2i:s.i2i}:{}),...(s.inpaint?{inpaint:s.inpaint}:{}),...(s.up?{up:true}:{}),...(s.out?{out:s.out}:{}),...(s.mood?{mood:s.mood}:{}),...(s.tool?{tool:s.tool}:{}),...(s.enh?{enh:s.enh}:{}),...(s.grp?{grp:s.grp}:{})}};
  if(ms>0&&genT&&genLogged!==genT){genLogged=genT;logPut(logOf(rec,genT.at,genT.hid)).catch(()=>{})}
  try{rec.thumb=await makeThumb(blob)}catch(e){}
- try{await dbPut(rec);hisLive({add:rec});prune();
+ try{await dbPut(rec);hisLive({add:rec});prune();hsSoon();
   // 続けて何百枚も作ると手元の画像でメモリがいっぱいになるので、保存したほうの画像に持ち替える（読めるときだけ）
   try{const d=await tx('readonly',s=>s.get(rec.id));await d.blob.slice(0,16).arrayBuffer();rec.blob=d.blob;if(d.thumb)rec.thumb=d.thumb}catch(x){}
  }catch(e){toast('履歴に保存できませんでした（容量不足の可能性）')}
  return rec;
 }
 async function prune(){
- try{const max=LS.get('max',300),all=await dbAll();if(all.length<=max)return;
-  const old=all.filter(r=>!r.fav).sort((a,b)=>a.createdAt-b.createdAt).slice(0,all.length-max);
+ try{const max=LS.get('max',300),all=await dbAll();
+  // rx：ほかの端末から届いた画像。届いた分で、この端末で作った画像が押し出されないように、別々に数える
+  const old=[all.filter(r=>!r.rx),all.filter(r=>r.rx)].flatMap(l=>l.length<=max?[]:l.filter(r=>!r.fav).sort((a,b)=>a.createdAt-b.createdAt).slice(0,l.length-max));
   for(const r of old)await dbDel(r.id);
   if(old.length)hisLive({del:old.map(r=>r.id)});
  }catch(e){}
@@ -1764,7 +1768,7 @@ function openView(rec,after,list){
   else if(a==='keep'){libAddItem({title:(rec.label||s.prompt.split(',')[0]||'無題').slice(0,30),kind:'prompt',text:s.prompt,tags:[]});toast('帳に保存しました')}
   else if(a==='use'||a==='again'){const miss=apply({...s,rseed:a==='again',count:1},true);persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast(miss?`設定を読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'設定を読み込みました')}
   else if(a==='fav'){const b=e.target;await patchRec(rec,{fav:!rec.fav});b.textContent=rec.fav?'♥':'♡'}
-  else if(a==='del'){await dbDel(rec.id).catch(()=>{});forget([rec.id]);v.hidden=true;if(after)after();toast('削除しました')}};
+  else if(a==='del'){await dbDel(rec.id).catch(()=>{});hsDel([rec.id]);forget([rec.id]);v.hidden=true;if(after)after();toast('削除しました')}};
 }
 
 /* 左右スワイプと矢印キーで前後の画像へ */
@@ -1923,7 +1927,7 @@ $('#hall').onclick=()=>{if(!hsel)return;hList.forEach(r=>hsel.add(r.id));renderH
 $('#hdel').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
  if(!confirm(hsel.size+'枚を削除します。元に戻せません。'))return;
- for(const id of hsel)await dbDel(id).catch(()=>{});forget(hsel);hsel=null;renderHistory();toast('削除しました');
+ for(const id of hsel)await dbDel(id).catch(()=>{});hsDel(hsel);forget(hsel);hsel=null;renderHistory();toast('削除しました');
 };
 $('#hfv').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
@@ -2410,7 +2414,7 @@ for(const n of['input','change'])document.addEventListener(n,e=>{if(e.target.dat
 /* 履歴の最大枚数を超えると古い画像が消えるので、始める前に知らせる */
 async function hisWarn(el,n){
  const p=el.querySelector('.hisw');if(!p)return;const q=p._q=(p._q||0)+1;let t='';
- try{const max=LS.get('max',300),all=await dbAll(),free=all.filter(r=>!r.fav).length,out=Math.min(free+n,all.length+n-max);
+ try{const max=LS.get('max',300),all=(await dbAll()).filter(r=>!r.rx),free=all.filter(r=>!r.fav).length,out=Math.min(free+n,all.length+n-max);
   if(out>0)t=`履歴に残せるのは${max.toLocaleString('ja-JP')}枚までです。${n>=INF?'超えた分は、古い画像から順に履歴から消えていきます':`終わるまでに、古い画像から約${out.toLocaleString('ja-JP')}枚が履歴から消えます`}（♥は残ります）。${max<2000?'「設定」タブの「履歴に残す最大枚数」で増やせます。':''}`}catch(e){}
  if(p._q===q){p.textContent=t;p.hidden=!t}
 }
@@ -2668,7 +2672,7 @@ $('#lnk').onclick=()=>{
 for(const[id,key]of[['token','token'],['proxy','proxy']])$('#'+id).addEventListener('change',()=>{LS.set(key,$('#'+id).value.trim());if(id==='token')loadAnlas().catch(()=>{})});
 $('#max').addEventListener('change',()=>{LS.set('max',Math.max(20,+$('#max').value||300));prune()});
 $('#defneg').addEventListener('change',()=>LS.set('defneg',$('#defneg').value));
-$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。\n生成時間の記録は残ります。'))return;await dbClear().catch(()=>{});for(const b of BOXES)[...$('#'+b).children].forEach(dropCard);toast('削除しました');renderHistory()};
+$('#hClear').onclick=async()=>{if(!confirm('履歴をすべて削除します（♥も消えます）。元に戻せません。\n生成時間の記録は残ります。'))return;await dbClear().catch(()=>{});hsDel(Object.keys(hsE));for(const b of BOXES)[...$('#'+b).children].forEach(dropCard);toast('削除しました');renderHistory()};
 $('#hTxt').onclick=async()=>{
  let all=[];try{all=await dbAll()}catch(e){}
  if(!all.length)return toast('履歴がありません');
@@ -3069,8 +3073,159 @@ document.addEventListener('click',e=>{
 
 /* ---------- 複数端末の共有 ----------
    中身は端末の中で暗号化して、自分の中継サーバー（KV）に預ける。項目ごとに変えた時刻を持ち、新しいほうを残す。
-   トークン・画像・履歴・作りかけの画面・マクロの進み具合は共有しない */
-const SYK=new Set(['macros','presets','lib','names','mguard','defneg']);
+   トークン・作りかけの画面・マクロの進み具合は共有しない。画像と履歴は、この下の「画像の共有」で別に扱う */
+const SYK=new Set(['macros','presets','lib','names','mguard','defneg','max','btpl','show']);
+/* ---------- 画像の共有 ----------
+   画像は数枚ずつ束ねて暗号化し、1束を1つの鍵名で預ける（KVの書き込みは1日1000回までなので、回数を減らす）。
+   どの束に何が入っているかの目録は端末ごとに1つで、書くのは持ち主だけ。同時に書いて消し合うことがない。
+   画像はJPEGで送り、受け取った側で、元のPNGにあった文字情報（プロンプトなど）を付けたPNGに戻す */
+const HSN=300,HSB=3.5e6,HSW=450,HS=Object.assign({on:true,dev:'',devs:[],g:'',day:'',w:0,dirty:false},LS.get('hshare',null)||{});
+let hsK=new Set(LS.get('hsk',[])),hsE=LS.get('hse',{}),hsA=LS.get('hsa',{}),hsF=LS.get('hsf',{}),hsBusy=false,hsT=0,hsMsg='',hsErr='',hsWait=0;
+if(!HS.dev)HS.dev=nid();
+const hsSave=()=>{LS.set('hshare',HS);LS.set('hsk',[...hsK]);LS.set('hse',hsE);LS.set('hsa',hsA);LS.set('hsf',hsF)};
+const hsLive=()=>!!(SY&&SY.joined&&HS.on);
+function hsSoon(ms=6000){if(!hsLive())return;clearTimeout(hsT);hsT=setTimeout(()=>hsSync().catch(()=>{}),ms)}
+function hsFav(id,v){if(!hsLive())return;hsF[id]=[v?1:0,Date.now()];HS.dirty=true;hsSave();hsSoon()}
+/* この端末で作った画像を消したら、まだ届いていない端末には渡さない。届いた分は消さない */
+function hsDel(ids){let n=0;for(const id of ids)if(hsE[id]){delete hsE[id];n++}if(n){HS.dirty=true;hsSave();hsSoon()}}
+const hsUrl=async n=>SY.p+'/sync/'+hex(await sha('nai-studio-'+n+':'+SY.k));
+async function hsPut(n,bytes){
+ const day=new Date().toISOString().slice(0,10);if(HS.day!==day){HS.day=day;HS.w=0}if(HS.w>=HSW)throw Object.assign(new Error('今日送れる分を使い切りました。続きは明日の朝9時以降に送ります'),{wait:36e5});
+ let b='';if(bytes){const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},await syKey(),bytes)),x=new Uint8Array(12+c.length);x.set(iv);x.set(c,12);b=b64u(x)}
+ HS.w++;await syFetch(await hsUrl(n),{method:'PUT',headers:{'Content-Type':'text/plain'},body:b});
+}
+async function hsGet(n){
+ const t=await(await syFetch(await hsUrl(n),{cache:'no-store'})).text();if(!t)return null;
+ const b=unb64(t);return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},await syKey(),b.subarray(12)));
+}
+const hsJ=o=>new TextEncoder().encode(JSON.stringify(o)),hsO=b=>JSON.parse(new TextDecoder().decode(b));
+/* PNGの文字情報のかたまりを、そのままの形で取り出す */
+function pngMeta(u){
+ const v=new DataView(u.buffer,u.byteOffset,u.byteLength),out=[];if(u.length<33||v.getUint32(0)!==0x89504e47)return out;
+ for(let p=8;p+12<=u.length;){const n=v.getUint32(p),t=String.fromCharCode(...u.subarray(p+4,p+8));if(p+12+n>u.length)break;if(/^(tEXt|zTXt|iTXt)$/.test(t)&&n<2e5)out.push(u.slice(p,p+12+n));p+=12+n;if(t==='IEND')break}return out;
+}
+async function hsPack1(rec){
+ const src=new Uint8Array(await rec.blob.arrayBuffer()),{blob,thumb,rx,saved,want,...m}=rec,meta=pngMeta(src).map(b64u);
+ const bm=await createImageBitmap(rec.blob),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bm,0,0);bm.close&&bm.close();
+ // 透明な部分がある画像は、JPEGにすると透明が消えるので、そのまま送る
+ let clear=false;{const d=x.getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4*7)if(d[i]<250){clear=true;break}}
+ let u=src,type=rec.blob.type||'image/png';
+ if(!clear)for(const q of[.95,.85,.7]){const j=await new Promise(ok=>c.toBlob(ok,'image/jpeg',q));if(!j)break;if(j.size<src.length){u=new Uint8Array(await j.arrayBuffer());type='image/jpeg'}if(u.length<HSB-2e5)break}
+ c.width=c.height=0;return u.length>HSB-2e5?null:{h:{m,meta,type,len:u.length},u};
+}
+async function hsOpen1(h,u){
+ let b=new Blob([u],{type:h.type});
+ if(h.type==='image/jpeg'){
+  const bm=await createImageBitmap(b),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);bm.close&&bm.close();const p=await new Promise(ok=>c.toBlob(ok,'image/png'));c.width=c.height=0;
+  if(p){const a=new Uint8Array(await p.arrayBuffer());b=new Blob([a.subarray(0,33),...(h.meta||[]).map(unb64),a.subarray(33)],{type:'image/png'})}
+ }
+ const rec={...h.m,blob:b,thumb:null,rx:1};try{rec.thumb=await makeThumb(b)}catch(e){}return rec;
+}
+/* 届いた画像を、作った時刻の順の場所に入れる */
+function hsShow(rec){
+ hisLive({add:rec});if(!shownReady||$('#res').querySelector('[data-id="'+CSS.escape(rec.id)+'"]'))return;
+ const box=$('#res'),at=[...box.children].find(c=>c._rec.createdAt<rec.createdAt);showResult(rec,box,true);if(at)box.insertBefore(box.lastElementChild,at);
+}
+/* 画像のほかに大きなもの：ガチャの中身（g:マクロのid）と、ポーション・キャラクター参照（v:id）。変えた時刻が新しいほうを残す。
+   順番ガチャの位置は端末ごとに違うので、送らない */
+const gaDbOpen=n=>new Promise((ok,ng)=>{const q=indexedDB.open(n,1);q.onupgradeneeded=()=>['items','blobs','kv'].forEach(x=>q.result.createObjectStore(x));q.onsuccess=()=>ok(q.result);q.onerror=()=>ng(q.error)});
+async function gaCfg(n,put){const d=await gaDbOpen(n);try{return await new Promise((ok,ng)=>{const t=d.transaction('kv',put?'readwrite':'readonly'),o=t.objectStore('kv'),q=put?o.put(put,'cfg'):o.get('cfg');t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>ng(t.error)})}finally{d.close()}}
+const gaKeyOf=id=>'hk-gacha-res@'+id,gaHold=id=>{try{return JSON.stringify(JSON.parse(localStorage.getItem(gaKeyOf(id))||'{}').hd||{})}catch(e){return'{}'}};
+const gaStrip=c=>{const t=c.tagdict;return t&&t.seq?{...c,tagdict:{...t,seq:{...t.seq,pos:{}}}}:c};
+const gaSig=(id,c)=>syHash(JSON.stringify(gaStrip(c))+gaHold(id));
+const vSig=v=>syHash(JSON.stringify([v.name,v.kind||'',v.ie,v.str,v.type,v.fid,v.out,Object.keys(v.enc||{}),v.src?1:0,v.thumb?1:0]));
+async function hsHave(){
+ const l=[];if(vOk)for(const v of[...VIBES,...CREFS])if(!v.lost)l.push({k:'v:'+v.id,h:vSig(v),make:async()=>{const{on,...o}=await vPack(v);for(const k in o)if(o[k]&&o[k].$b)o[k]={$s:b64u(new Uint8Array(o[k].$b)),t:o[k].t};return o}});
+ for(const m of mixM())try{const c=await gaCfg('nai-gacha-'+m.id)||(m.gs?null:await gaCfg('nai-gacha'));if(c&&c.geAt)l.push({k:'g:'+m.id,h:gaSig(m.id,c),make:async()=>({c:gaStrip(c),r:localStorage.getItem(gaKeyOf(m.id))||'',hd:gaHold(m.id)})})}catch(e){}
+ return l;
+}
+/* 当てはめられたら、いまの印（h）を返す。まだ当てはめられないときは null */
+async function hsTake(k,o){
+ const id=k.slice(2);
+ if(k[0]==='g'){
+  const g=GAF.get(id);if(!MACROS.some(m=>m.id===id)||busy||!$('#sheet').hidden||g&&g.f.classList.contains('on'))return null;
+  gaDrop(id);const old=await gaCfg('nai-gacha-'+id)||{},c=o.c,pos=old.tagdict&&old.tagdict.seq&&old.tagdict.seq.pos;if(pos&&c.tagdict&&c.tagdict.seq)c.tagdict.seq.pos=pos;
+  await gaCfg('nai-gacha-'+id,c);if(o.r&&(o.hd!=='{}'||gaHold(id)!=='{}'))localStorage.setItem(gaKeyOf(id),o.r);return gaSig(id,c);
+ }
+ for(const x in o)if(o[x]&&o[x].$s!==undefined)o[x]=new Blob([unb64(o[x].$s)],{type:o[x].t});
+ const L=o.kind==='cref'?CREFS:VIBES,at=L.findIndex(v=>v.id===id),v=at<0?{...o,id,on:false}:Object.assign(L[at],o,{on:L[at].on});
+ await vPut(v);if(at<0){if(o.kind!=='cref')VOLD=VOLD.filter(x=>x.id!==id);L.push(v);L.sort((a,b)=>a.at-b.at)}
+ if(o.kind==='cref')drawCrefs();else drawVibes();return vSig(v);
+}
+async function hsGone(k){
+ const id=k.slice(2),v=VIBES.find(x=>x.id===id),c=CREFS.find(x=>x.id===id);
+ // 履歴の画像で使っているポーションは、消さずに控えへ回す（使っていなければ、次に開いたときに片づく）
+ if(v){v.kind='old';v.on=false;VOLD.push(v);VIBES=VIBES.filter(x=>x!==v);await vPut(v).catch(()=>{});drawVibes()}
+ if(c){await vDel(c.id,c).catch(()=>{});CREFS=CREFS.filter(x=>x!==c);drawCrefs()}
+}
+async function hsSync(force){
+ if(!hsLive()||hsBusy||(!force&&Date.now()<hsWait))return;
+ hsBusy=true;const g=SY.k.slice(0,8),ok=()=>hsLive()&&SY.k.startsWith(g);
+ try{
+  if(HS.g!==g){HS.g=g;hsE={};hsA={};hsK=new Set;HS.dirty=true}
+  let all=(await dbAll()).sort((a,b)=>b.createdAt-a.createdAt);
+  // 送る：新しいほうから。生成中は、数がたまったときだけ
+  const q=all.filter(r=>!r.rx).slice(0,HSN).filter(r=>!hsK.has(r.id));
+  while(q.length&&ok()&&(!busy||q.length>=6)){
+   hsMsg=`画像を送っています（残り${q.length}枚）`;hsDraw();
+   const l=[];let size=0;
+   while(q.length&&l.length<6){let x;try{x=await hsPack1(q[0])}catch(e){x=null}if(!x){hsK.add(q.shift().id);continue}if(l.length&&size+x.u.length>HSB-3e5)break;l.push(x);size+=x.u.length;q.shift()}
+   if(!l.length)continue;
+   const head=hsJ(l.map(x=>x.h)),b=new Uint8Array(4+head.length+size),p=nid()+nid();new DataView(b.buffer).setUint32(0,head.length);b.set(head,4);let o=4+head.length;for(const x of l){b.set(x.u,o);o+=x.u.length}
+   await hsPut('pack:'+p,b);if(!ok())return;
+   l.forEach(x=>{hsK.add(x.h.m.id);hsE[x.h.m.id]={p,c:x.h.m.createdAt,b:Math.round(x.u.length*1.34)}});HS.dirty=true;hsSave();
+  }
+  if(!busy){
+   const l=await hsHave(),has=new Set(l.map(x=>x.k));
+   for(const x of l){if(!ok()||busy)break;if(hsA[x.k]&&!hsA[x.k].d&&hsA[x.k].h===x.h)continue;
+    hsMsg='ガチャやポーションを送っています';hsDraw();const b=hsJ(await x.make()),p=[];for(let i=0;i<b.length;i+=HSB){const n=nid()+nid();await hsPut('pack:'+n,b.subarray(i,i+HSB));p.push(n)}
+    hsA[x.k]={h:x.h,t:Date.now(),p,m:1};HS.dirty=true;hsSave()}
+   for(const k in hsA){const x=hsA[k];if(x.d){if(Date.now()-x.t>180*864e5)delete hsA[k]}else if(!has.has(k)){if(k[0]==='v'){if(vOk&&![...VIBES,...CREFS].some(v=>v.id===k.slice(2))){hsA[k]={d:1,t:Date.now(),m:1};HS.dirty=true}}else if(!MACROS.some(m=>m.id===k.slice(2))){delete hsA[k];HS.dirty=true}}}
+  }
+  // 預ける量の上限（無料枠は全部で1GB）。古いものから外し、空になった束は中身を消す
+  {const cap=8e8/Math.max(2,HS.devs.length),l=Object.entries(hsE).sort((a,b)=>b[1].c-a[1].c);let t=0;l.forEach(([id,e],i)=>{t+=e.b;if(t>cap||i>=HSN){delete hsE[id];HS.dirty=true}});
+   const live=new Set([...Object.values(hsE).map(e=>e.p),...Object.values(hsA).flatMap(x=>x.m&&x.p||[])]);HS.old=[...new Set([...(HS.old||[]),...(HS.packs||[])])].filter(p=>!live.has(p));HS.packs=[...live]}
+  if(HS.dirty&&ok()){
+   hsF=Object.fromEntries(Object.entries(hsF).sort((a,b)=>b[1][1]-a[1][1]).slice(0,1500));
+   HS.dirty=false;try{await hsPut('hist:'+HS.dev,hsJ({v:1,e:Object.fromEntries(Object.entries(hsE).map(([k,e])=>[k,[e.p,e.c]])),f:hsF,a:Object.fromEntries(Object.entries(hsA).filter(([,x])=>x.m).map(([k,x])=>[k,x.d?{d:1,t:x.t}:{t:x.t,p:x.p}]))}))}catch(e){HS.dirty=true;throw e}
+  }
+  if(!busy)while(HS.old&&HS.old.length&&ok()){await hsPut('pack:'+HS.old[0],null);HS.old.shift();hsSave()}
+  // 受け取る
+  const R=new Map(),seen=new Set;let full=true;
+  for(const d of HS.devs)if(d!==HS.dev&&ok()){
+   const b=await hsGet('hist:'+d);if(!b){full=false;continue}const x=hsO(b);for(const[id,[p,c]]of Object.entries(x.e||{})){seen.add(id);R.set(id,{p,c})}
+   for(const[id,[v,t]]of Object.entries(x.f||{}))if(t>((hsF[id]||[])[1]||0)){hsF[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.fav!==!!v)await patchRec(r,{fav:!!v},true)}
+   if(!busy)for(const[k,y]of Object.entries(x.a||{}))if(y.t>((hsA[k]||{}).t||0)&&ok()){
+    if(k[0]==='v'&&!vOk||k[0]==='g'&&!MACROS.some(m=>m.id===k.slice(2)))continue;
+    if(y.d){await hsGone(k);hsA[k]={d:1,t:y.t};continue}
+    hsMsg='ガチャやポーションを受け取っています';hsDraw();const l=[];for(const p of y.p){const b=await hsGet('pack:'+p);if(!b)break;l.push(b)}if(l.length<y.p.length)continue;
+    const h=await hsTake(k,hsO(new Uint8Array(await new Blob(l).arrayBuffer())));if(h!==null){hsA[k]={h,t:y.t};HS.dirty=true;hsSave()}
+   }
+  }
+  const have=new Set(all.map(r=>r.id)),max=LS.get('max',300),rx=all.filter(r=>r.rx),th=rx.length>=max?rx[max-1].createdAt:0;
+  const need=[...R].filter(([id,x])=>!hsK.has(id)&&!have.has(id)&&x.c>th).sort((a,b)=>b[1].c-a[1].c).slice(0,Math.min(max,HSN)),by=new Map;for(const[id,x]of need){if(!by.has(x.p))by.set(x.p,new Set);by.get(x.p).add(id)}
+  let left=need.length,got=0;
+  for(const[p,ids]of by){
+   if(!ok()||busy)break;hsMsg=`画像を受け取っています（残り${left}枚）`;hsDraw();
+   const b=await hsGet('pack:'+p);left-=ids.size;if(!b)continue;   // まだ届いていない束は、次の機会に
+   const n=new DataView(b.buffer,b.byteOffset).getUint32(0);let o=4+n;
+   for(const h of hsO(b.subarray(4,4+n))){const u=b.subarray(o,o+h.len);o+=h.len;if(!ids.has(h.m.id))continue;
+    let rec;try{rec=await hsOpen1(h,u)}catch(e){hsK.add(h.m.id);continue}
+    await dbPut(rec);if(rec.ms>0)logPut(logOf(rec,rec.createdAt-rec.ms,false)).catch(()=>{});const f=hsF[rec.id];if(f&&!!f[0]!==!!rec.fav)await patchRec(rec,{fav:!!f[0]},true);hsK.add(rec.id);hsShow(rec);got++}
+   hsSave();
+  }
+  if(got)await prune();
+  if(full){const l=new Set((await dbAll()).map(r=>r.id));hsK=new Set([...hsK].filter(id=>l.has(id)||seen.has(id)||hsE[id]))}
+  hsErr='';hsWait=0;HS.at=Date.now();return got;
+ }catch(e){hsErr=/quota/i.test(e.name||'')?'端末の空き容量が足りません':e.message||'画像を共有できませんでした';hsWait=Date.now()+(e.wait||12e4);throw e}
+ finally{hsBusy=false;hsMsg='';hsSave();hsDraw()}
+}
+function hsDraw(){
+ $('#hsW').hidden=!SY;$('#hsOn').checked=HS.on;const x=$('#hsS');x.style.color=HS.on&&hsErr&&!hsMsg?'var(--bad)':'';
+ x.textContent=!HS.on?'':hsMsg||hsErr||(HS.devs.filter(d=>d!==HS.dev).length?(HS.at?'画像もそろっています（'+new Date(HS.at).toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'に確認）':''):'ほかの端末がまだ見つかりません。ほかの端末でも、アプリを開き直してください');
+}
+$('#hsOn').onchange=e=>{HS.on=e.target.checked;hsErr='';hsWait=0;hsSave();hsDraw();if(SY)sySoon(300)};
+setInterval(()=>{if(document.hidden||!hsLive())return;sySoon(0)},60000);   // そろえ終わると、続けて画像も確かめる
 let SY=LS.get('sync',null),syBusy=false,syT=0,syErr='';
 const sySave=()=>rawSet('sync',SY),rawSet=LS.set;
 LS.set=(k,v)=>{rawSet(k,v);if(SYK.has(k))sySoon()};
@@ -3079,7 +3234,8 @@ const syHash=s=>{let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const
 const macVal=m=>{const{pos,seed,run,...x}=cleanM(m);return x};
 function syLocal(){
  const o={};for(const m of MACROS)o['m:'+m.id]=macVal(m);for(const[k,v]of Object.entries(getPresets()))o['p:'+k]=v;for(const x of LIB)o['l:'+x.id]=x;for(const x of NAMES)o['n:'+x.id]=x;
- for(const k of['mguard','defneg']){const v=LS.get(k,null);if(v!=null)o['o:'+k]=v}
+ if(HS.on)for(const d of new Set([HS.dev,...HS.devs]))o['d:'+d]=1;
+ for(const k of['mguard','defneg','max','btpl','show']){const v=LS.get(k,null);if(v!=null)o['o:'+k]=v}
  return o;
 }
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),sha=s=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
@@ -3093,9 +3249,9 @@ async function syFetch(u,o){
  if(!r.ok)throw new Error('中継サーバーのエラー（HTTP '+r.status+'）');return r;
 }
 /* 作成中・入力中・画面を開いている間は、手元の内容を差し替えない */
-const syHold=()=>busy||!$('#sheet').hidden||!!MED||/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||'')&&document.activeElement.type!=='checkbox';
+const syHold=()=>!$('#sheet').hidden||!!MED||/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||'')&&document.activeElement.type!=='checkbox';
 async function syncNow(force){
- if(!SY||syBusy)return false;if(force&&busy)throw new Error('生成が終わってから試してください');if(!force&&syHold()){sySoon(8000);return false}
+ if(!SY||syBusy)return false;if(busy&&!SY.joined){if(force)throw new Error('生成が終わってから試してください');sySoon(20000);return false}if(!force&&syHold()){sySoon(8000);return false}
  syBusy=true;syDraw();
  try{
   const first=!SY.joined,M=SY.meta||(SY.meta={}),now=Date.now(),loc=syLocal();
@@ -3107,17 +3263,19 @@ async function syncNow(force){
   // 通信の間に編集が始まっていたら、次の機会にする
   if(!force&&syHold()){sySave();sySoon(8000);return false}
   if(first){const same=new Set(Object.entries(R).filter(([k,x])=>k.startsWith('l:')&&x.v).map(([,x])=>x.v.kind+'|'+x.v.text));for(const x of LIB)if(!R['l:'+x.id]&&same.has(x.kind+'|'+x.text)){delete loc['l:'+x.id];delete M['l:'+x.id]}}
-  const got=[];let push=false;
-  for(const k in R){const x=R[k],m=M[k];if(!m||x.t>m.t||x.t===m.t&&!x.d&&!m.d&&syHash(JSON.stringify(x.v))!==m.h){if(x.d)delete loc[k];else loc[k]=x.v;M[k]=x.d?{d:1,t:x.t}:{h:'',t:x.t};got.push(k)}else if(m.t>x.t)push=true}
-  for(const k in M){if(!(k in R))push=true;if(M[k].d&&now-M[k].t>180*864e5){delete M[k];delete R[k]}}
-  if(got.length||first)syApply(loc);
+  const got=[],wait=new Set;let push=false;   // wait：生成中なので、あとで当てはめるもの
+  for(const k in R){const x=R[k],m=M[k];if(!m||x.t>m.t||x.t===m.t&&!x.d&&!m.d&&syHash(JSON.stringify(x.v))!==m.h){if(busy&&!k.startsWith('d:')){wait.add(k);continue}if(x.d)delete loc[k];else loc[k]=x.v;M[k]=x.d?{d:1,t:x.t}:{h:'',t:x.t};got.push(k)}else if(m.t>x.t)push=true}
+  for(const k in M){if(!(k in R))push=true;if(M[k].d&&!wait.has(k)&&now-M[k].t>180*864e5){delete M[k];delete R[k]}}
+  if(busy){const d=got.filter(k=>k.startsWith('d:'));if(d.length){HS.devs=Object.keys(loc).filter(k=>k.startsWith('d:')).map(k=>k.slice(2));hsSave()}}
+  else if(got.length||first)syApply(loc);
+  if(wait.size)sySoon(20000);
   const L=syLocal();for(const k in L)if(M[k]&&!M[k].d)M[k].h=syHash(JSON.stringify(L[k]));
   if(push){
-   const items={};for(const k in M)if(M[k].d)items[k]={d:1,t:M[k].t};else if(k in L)items[k]={t:M[k].t,v:L[k]};
+   const items={};for(const k of wait)items[k]=R[k];for(const k in M)if(wait.has(k))continue;else if(M[k].d)items[k]={d:1,t:M[k].t};else if(k in L)items[k]={t:M[k].t,v:L[k]};
    const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify({v:1,items})))),b=new Uint8Array(12+c.length);b.set(iv);b.set(c,12);
    await syFetch(url,{method:'PUT',headers:{'Content-Type':'text/plain'},body:b64u(b)});
   }
-  SY.joined=true;SY.at=Date.now();syErr='';sySave();return got.length;
+  SY.joined=true;SY.at=Date.now();syErr='';sySave();hsSoon(300);return got.length;
  }catch(e){syErr=e.message||'そろえられませんでした';if(SY)sySave();throw e}
  finally{syBusy=false;syDraw()}
 }
@@ -3125,13 +3283,16 @@ function syApply(o){
  const of=p=>Object.entries(o).filter(([k])=>k.startsWith(p)).map(([k,v])=>[k.slice(2),v]),keep=(a,list)=>{const m=new Map(list.map(x=>[x.id,x]));return[...a.filter(x=>m.has(x.id)).map(x=>m.get(x.id)),...list.filter(x=>!a.some(y=>y.id===x.id))]};
  const old=new Map(MACROS.map(m=>[m.id,m]));
  MACROS=keep(MACROS,of('m:').filter(([,v])=>v&&Array.isArray(v.lists)).map(([id,v])=>{const n=cleanM({...v,id}),q=old.get(id);if(q&&mSig(q)===mSig(n)){n.pos=q.pos;n.seed=q.seed}if(q&&q.run)n.run=q.run;return n}));
+ for(const[id,q]of old)if(q.ga==='mix'&&!MACROS.some(m=>m.id===id))gaErase(id);
  LIB=keep(LIB,of('l:').map(([id,v])=>({...v,id})));NAMES=keep(NAMES,of('n:').map(([id,v])=>({...v,id})));
  rawSet('macros',MACROS);rawSet('lib',LIB);rawSet('names',NAMES);
  const P=Object.fromEntries(of('p:')),cur=getPresets();rawSet('presets',Object.fromEntries([...Object.keys(cur).filter(k=>k in P),...Object.keys(P).filter(k=>!(k in cur))].map(k=>[k,P[k]])));
  for(const[k,v]of of('o:'))rawSet(k,v);
- drawPresets();drawM();drawN();if(!$('#p-lab').hidden)renderLab();const d=LS.get('defneg',null);if(d!=null)$('#defneg').value=d;
+ HS.devs=of('d:').map(x=>x[0]);hsSave();
+ drawPresets();drawM();drawN();if(!$('#p-lab').hidden)renderLab();const d=LS.get('defneg',null);if(d!=null)$('#defneg').value=d;$('#max').value=LS.get('max',300);$('#btpl').value=LS.get('btpl','');if(!SH)SHS={...SHDEF,...LS.get('show',{})};
 }
 function syDraw(){
+ hsDraw();
  $('#syNow').hidden=!SY;$('#syBtn').textContent=SY?'共有コード・解除':'共有の設定';
  const x=$('#syS');x.style.color=SY&&syErr?'var(--bad)':'';x.textContent=!SY?'まだ共有していません。':syBusy?'そろえています…':syErr||(SY.at?'最後にそろえた時刻：'+new Date(SY.at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'');
 }
@@ -3159,7 +3320,7 @@ function syncSheet(){
  el.querySelector('#syJ').onclick=()=>{const o=syParse(el.querySelector('#syI').value);if(!o)return toast('共有コードが正しくありません');syStart(o.p,o.k,el)};
 }
 $('#syBtn').onclick=syncSheet;
-$('#syNow').onclick=()=>syncNow(true).then(n=>toast(n?`${n}件を取り込みました`:'そろいました')).catch(e=>toast(e.message));
+$('#syNow').onclick=()=>syncNow(true).then(async n=>{clearTimeout(hsT);const k=await hsSync(true)||0;toast(k?`画像${k}枚を受け取りました`:n?`${n}件を取り込みました`:'そろいました')}).catch(e=>toast(e.message));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sySoon(500)});
 window.addEventListener('online',()=>sySoon(1000));
 syDraw();sySoon(1500);
