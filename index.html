@@ -2126,7 +2126,7 @@ const gaSay=m=>m.ga==='mix'?'保管庫の'+(m.gk?esc(m.gkn||'ガチャ'):'まと
 function drawM(){
  drawGuard();
  $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
-  if(m.ga)return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">🎲 ${esc(m.name)}</b><div class="mute">${gaSay(m)}を1枚ごとに${m.gk==='seq'?'順番に出す':'回す'}・${m.rep?'プロンプトと入れ替え':'プロンプトの後ろに足す'}・待ち時間${m.wait}秒${m.add?`<br>追加（${m.ap==='pre'?'前':'後ろ'}）：${esc(m.add.length>60?m.add.slice(0,60)+'…':m.add)}`:''}<br>${mInfo(m)}</div><label>何枚作る？（空欄なら、止めるまで）<input data-max type="number" inputmode="numeric" min="1" value="${m.max||''}" placeholder="止めるまで"></label><div class="row"><button data-m="run" class="pri" style="flex:1 1 40%;min-height:48px"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':'実行'}</button><button data-m="edit">設定</button><button data-m="name">名前を変える</button>${m.ga==='mix'?'<button data-m="copy">複製</button>':''}<button data-m="del" class="bad">削除</button></div></div>`;
+  if(m.ga)return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">🎲 ${esc(m.name)}</b><div class="mute">${gaSay(m)}を1枚ごとに${m.gk==='seq'?'順番に出す':'回す'}・${m.rep?'プロンプトと入れ替え':'プロンプトの後ろに足す'}・待ち時間${m.wait}秒${m.add?`<br>追加（${m.ap==='pre'?'前':'後ろ'}）：${esc(m.add.length>60?m.add.slice(0,60)+'…':m.add)}`:''}<br>${mInfo(m)}</div><label>何枚作る？（空欄なら、止めるまで）<input data-max type="number" inputmode="numeric" min="1" value="${m.max||''}" placeholder="止めるまで"></label><div class="row"><button data-m="run" class="pri" style="flex:1 1 40%;min-height:48px"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':'実行'}</button><button data-m="edit">設定</button><button data-m="name">名前を変える</button>${m.ga==='mix'?'<button data-m="chk">☑ チェックを変える</button><button data-m="copy">複製</button>':''}<button data-m="del" class="bad">削除</button></div></div>`;
   return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(lSum).join('・')||'リストなし'}・${seedSum(m)}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="name">名前を変える</button><button data-m="copy">複製</button>${m.run?'<button data-m="cmp">🔍 比べる</button>':''}<button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
  $('#mChain').hidden=MACROS.length<2&&!chainLeft().length;
 }
@@ -2228,18 +2228,31 @@ const gaDrop=id=>{const g=GAF.get(id);if(g){GAF.delete(id);g.f.remove()}};
 function gaLoad(id,old,keep=[]){
  const had=GAF.get(id);if(had)return had.p;
  // 開きすぎるとメモリーを使うので、使っていない枠から閉じる
- for(const k of[...GAF.keys()]){if(GAF.size<4)break;if(!keep.includes(k)&&GAF.get(k).w&&!GAF.get(k).f.classList.contains('on')&&!(RUN&&RUN.list.some(c=>c.id===k)))gaDrop(k)}
+ for(const k of[...GAF.keys()]){if(GAF.size<4)break;if(!keep.includes(k)&&GAF.get(k).w&&!GAF.get(k).f.classList.contains('on')&&!(RUN&&RUN.list.some(c=>c.id===k.replace('~',''))))gaDrop(k)}
  const f=document.createElement('iframe'),g={f,w:null,p:null};GAF.set(id,g);
  g.p=new Promise((ok,ng)=>{
-  f.title='まとめガチャ';f.className='gaf';f.name='gs:'+id+(old?'|old':'');f.src='gacha/index.html';const t=setTimeout(()=>ng(Error('時間切れ')),30000);
+  f.title='まとめガチャ';f.className='gaf';f.name='gs:'+id.replace('~','')+(id.endsWith('~')?'|ro':old?'|old':'');f.src='gacha/index.html';const t=setTimeout(()=>ng(Error('時間切れ')),30000);
   f.onload=async()=>{try{const w=f.contentWindow.GE;if(!w)throw Error('読み込めませんでした');await w.ready;clearTimeout(t);g.w=w;ok(w)}catch(e){clearTimeout(t);ng(e)}};
   document.body.append(f)}).catch(e=>{if(GAF.get(id)===g)GAF.delete(id);f.remove();throw Error('まとめガチャを読み込めませんでした。電波のよい所で、もう一度試してください')});
  return g.p;
 }
-function gaRoll(id,kind){const w=gaW(id);if(!w)throw Error('ガチャの準備ができていません。もう一度「実行」を押してください');let t='';for(let i=0;i<3&&!t;i++)t=w.roll(kind);if(!t)throw Error('ガチャの結果が空でした。「ガチャの中身を変える」で、チェックを確かめてください');return t}
+/* 実行中に編集しているガチャは、写し（id~）のほうを回す。編集中の画面が動かないようにするため */
+const gaRW=id=>gaW(id+'~')||gaW(id);
+function gaRoll(id,kind){const w=gaRW(id);if(!w)throw Error('ガチャの準備ができていません。もう一度「実行」を押してください');let t='';for(let i=0;i<3&&!t;i++)t=w.roll(kind);if(!t)throw Error('ガチャの結果が空でした。「☑ チェックを変える」で、チェックを確かめてください');return t}
 const gaShow=(id,v,kind)=>{const g=GAF.get(id);if(g&&g.w){if(v)g.w.show(kind||'mix');g.f.classList.toggle('on',v)}};
-window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='gacha-close')for(const[id,g]of GAF)if(g.f.contentWindow===e.source){gaShow(id,false);gaBack&&gaBack()}});
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='gacha-close')for(const[id,g]of GAF)if(g.f.contentWindow===e.source){gaShow(id,false);const c=gaW(id+'~');if(c){if((MACROS.find(m=>m.id===id)||{}).gk==='seq')g.w.setPos(c.pos());gaDrop(id+'~')}gaBack&&gaBack()}});
 let gaBack=null;
+/* 中身（チェックなど）を変える画面を開く。実行中のガチャなら、写しを用意してから開く */
+async function gaOpen(id,kind,back){
+ const g=GAF.get(id),run=RUN&&RUN.list.some(c=>c.id===id&&c.n>c.done);if(!g||!g.w)return;
+ if(run){toast('開いています');await g.w.flush();try{const c=await gaLoad(id+'~',false,[id]);if(kind==='seq')c.setPos(g.w.pos())}catch(e){return toast(e.message)}}
+ gaBack=()=>{gaBack=null;hsSoon(2000);back(run)};gaShow(id,true,kind);
+}
+async function gaEdit(m){
+ let w;if(!gaW(m.id))toast('ガチャを開いています');try{w=await gaLoad(m.id,!m.gs)}catch(e){return toast(e.message)}
+ if(!w.at()){gaSheet(m);return toast(`先に「${m.name}」に、保管庫のガチャを取り込んでください`)}
+ await gaOpen(m.id,m.gk||'mix',run=>{drawM();toast(run&&RUN?'保存しました。次の画像から使います':'保存しました')});
+}
 /* マクロを消したら、取り込んだ中身も消す */
 function gaErase(id){gaDrop(id);try{for(const k of Object.keys(localStorage))if(k.endsWith('@'+id))localStorage.removeItem(k);indexedDB.deleteDatabase('nai-gacha-'+id);if(!mixM().some(m=>!m.gs))indexedDB.deleteDatabase('nai-gacha')}catch(e){}}
 /* 取り込んだ中身ごと写す。まとめガチャ用と順番ガチャ用のように、取り込み直さずに分けて使える */
@@ -2276,7 +2289,7 @@ async function gaSheet(m){
   ${mix&&mixM().length?`<div class="col" style="gap:6px"><b>使うガチャ</b><div class="row">${mixM().map(x=>`<button class="chip${x.id===st.id?' on':''}" data-gid="${esc(x.id)}" aria-pressed="${x.id===st.id}" style="overflow-wrap:anywhere">${esc(x.name)}</button>`).join('')}<button class="chip${st.id?'':' on'}" data-gid="" aria-pressed="${!st.id}">＋ 新しく取り込む</button></div></div>`:''}
   <label>${o?'名前':'このガチャの名前'}<input name="gnm" maxlength="60" autocomplete="off" value="${esc(nm)}"></label>
   ${mix?(!g?`<p class="mute">${st.err?`<span style="color:var(--bad)">${esc(st.err)}</span>`:'まとめガチャを準備しています…'}</p>`:`<div class="lib"><b>${at?'取り込んだ中身':'保管庫のガチャを取り込む'}</b>${at?`<div class="mute">${gk==='mix'?esc(g.info().join('・'))||'チェックの付いたガチャがありません':kd?esc(kd.say||''):'<span style="color:var(--bad)">このガチャには、出せるタグがありません</span>'}${gk==='seq'&&kd?`<br>全${kd.total.toLocaleString('ja-JP')}通り・次は${(kd.total-kd.left+1).toLocaleString('ja-JP')}番目`:''}<br>${new Date(at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に取り込み</div>`:'<p class="mute" style="margin:0">保管庫の「まとめガチャ」で「🤖 NAI Studioにこのガチャを渡す」を押し、コピーしてから、下のボタンを押してください。'+(st.id?'':'いま持っているガチャはそのまま残ります。')+'</p>'}
-   <p class="mute" id="gaO" style="margin:0" hidden></p>${at?`${pick('回すガチャ','gk',gk,[...(kd?[]:[[gk,(o&&o.gkn||'選んでいたガチャ')+'（出せるタグなし）']]),...ks.map(x=>[x.id,x.name])])}<div class="row"><button id="gaE">ガチャの中身を変える</button><button id="gaX">${gk==='seq'?'次に出る内容を見る':'試しに回す'}</button>${gk==='seq'&&kd&&kd.left<kd.total?'<button id="gaF">最初の1番に戻す</button>':''}</div>`:''}${at?'<button id="gaD" style="min-height:44px">🔍 保管庫との違いを見る</button>':''}<button id="gaP" class="${at?'':'pri'}" style="min-height:${at?40:52}px">📋 ${at?'このガチャに取り込み直す（上書き）':'保管庫のガチャを取り込む'}</button>
+   <p class="mute" id="gaO" style="margin:0" hidden></p>${at?`${pick('回すガチャ','gk',gk,[...(kd?[]:[[gk,(o&&o.gkn||'選んでいたガチャ')+'（出せるタグなし）']]),...ks.map(x=>[x.id,x.name])])}<div class="row"><button id="gaE">☑ チェックや中身を変える</button><button id="gaX">${gk==='seq'?'次に出る内容を見る':'試しに回す'}</button>${gk==='seq'&&kd&&kd.left<kd.total?'<button id="gaF">最初の1番に戻す</button>':''}</div>`:''}${at?'<button id="gaD" style="min-height:44px">🔍 保管庫との違いを見る</button>':''}<button id="gaP" class="${at?'':'pri'}" style="min-height:${at?40:52}px">📋 ${at?'このガチャに取り込み直す（上書き）':'保管庫のガチャを取り込む'}</button>
    <div id="gaB" class="col"${st.box?'':' hidden'}><p class="mute" style="margin:0">下の欄を長押しして「ペースト」を押してください。</p><textarea id="gaT" aria-label="保管庫のガチャ"></textarea></div>${st.ex?`<pre style="max-height:10em;overflow:auto">${esc(st.ex)}</pre>`:''}</div>`)
    :`<div class="lib"><b>回す項目</b><div class="row" id="gaC" style="gap:10px">${GCATS.map(c=>`<label class="inline" style="flex:0 0 auto"><input type="checkbox" value="${c}"${cats.includes(c)?' checked':''}>${c}</label>`).join('')}</div></div>`}
   ${ok?`<label>何枚作る？（空欄なら、止めるまで続ける）<input name="max" type="number" inputmode="numeric" min="1" value="${esc(max)}" placeholder="止めるまで"></label><div class="row">${gk==='seq'&&kd?[[kd.left,kd.left<kd.total?'残り全部':'1周'],...(kd.left<kd.total?[[kd.total,'1周']]:[])].filter(x=>x[0]<=1e6).map(([n,t])=>`<button class="chip" data-n="${n}">${t}（${n.toLocaleString('ja-JP')}枚）</button>`).join(''):''}${CNTS.map(n=>`<button class="chip" data-n="${n}">${n}枚</button>`).join('')}<button class="chip" data-n="">止めるまで</button></div>
@@ -2314,7 +2327,7 @@ async function gaSheet(m){
   if(q('[name=gk]'))q('[name=gk]').onchange=e=>{hold();st.gk=e.target.value;st.ex='';const k=ks.find(x=>x.id===st.gk);if(st.gk==='seq')st.max=k.left<=1e6?k.left:100;else if(gk==='seq')st.max=100;draw()};
   if(q('#gaF'))q('#gaF').onclick=()=>{hold();gaW(cur()).first();st.ex='';st.max=null;const k=gaW(cur()).kinds().find(x=>x.id==='seq');if(k&&k.total<=1e6)st.max=k.total;draw();toast('1番目に戻しました')};
   if(q('#gaX'))q('#gaX').onclick=()=>{hold();try{const g=gaRoll(cur(),gk);st.ex=joinP(st.ap==='pre'?[st.ad,g]:[g,st.ad])}catch(e){return toast(e.message)}draw()};
-  if(q('#gaE'))q('#gaE').onclick=()=>{hold();gaBack=()=>{gaBack=null;st.ex='';draw()};gaShow(cur(),true,gk)};
+  if(q('#gaE'))q('#gaE').onclick=()=>{hold();gaOpen(cur(),gk,()=>{st.ex='';draw()})};
   const save=()=>{
    if(o&&RUN&&RUN.list.some(c=>c.id===o.id)&&!mix){toast('実行中か順番待ちです。終わってから操作してください');return null}
    let lists=[];
@@ -2430,7 +2443,7 @@ function nameSheet(id){
 $('#mlist').onclick=e=>{
  const b=e.target.closest('[data-m]'),m=b&&MACROS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!m)return;
  const a=b.dataset.m;
- if(a==='name')return nameSheet(m.id);if(a==='cmp')return openCmp(m.id);
+ if(a==='name')return nameSheet(m.id);if(a==='chk')return gaEdit(m);if(a==='cmp')return openCmp(m.id);
  if(a==='run'||a==='first')startMacro(m,a==='first');else if(a!=='copy'&&RUN&&RUN.list.some(c=>c.id===m.id))toast('実行中か順番待ちのマクロです。終わってから操作してください');
  else if(a==='edit')m.ga?gaSheet(m):openMed(m);
  else if(a==='copy'&&m.ga==='mix'){const id=nid();toast('複製しています');gaClone(m,id).then(()=>{MACROS.splice(MACROS.indexOf(m)+1,0,cleanM({...JSON.parse(JSON.stringify(m)),id,gs:1,name:m.name+' のコピー',pos:0}));saveM();drawM();toast('複製しました。「設定」で、回すガチャを変えられます')},()=>toast('複製できませんでした。もう一度試してください'))}
@@ -2588,7 +2601,7 @@ async function runChain(list,fresh,single){
  try{
   await runJobs(src,$('#mres'),stFn($('#mst')),false,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,enc:R.list.reduce((a,c)=>{const{m,q}=info.get(c);return a+(m.ga?encNeed(q.s,new Set).size:encM(m,q.s,c.n-c.done,c.from+c.done))},0),onStart:()=>{
    if(single&&list[0].from===0&&info.get(list[0]).m.mode!=='rand')info.get(list[0]).m.pos=0;R.save();saveM();drawM();drawRun()},onDone:()=>{
-   const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;R.ms=genMs;R.sum+=genMs;R.cnt++;R.at=Date.now();R.work+=R.at-R.tj;if(m.gk==='seq'&&gaW(m.id))gaW(m.id).step();if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
+   const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;R.ms=genMs;R.sum+=genMs;R.cnt++;R.at=Date.now();R.work+=R.at-R.tj;if(m.gk==='seq'&&gaRW(m.id))gaRW(m.id).step();if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
  }finally{clearInterval(tick);RUN=null;if(R.saved&&!chainLeft().length){CHAIN=null;saveChain()}drawRun();drawM()}
 }
 /* 1枚の生成にかかった時間。送ってから画像が届くまでで、次の1枚までの待ち時間は入れない */
@@ -3475,7 +3488,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v86';let updN='',updGo=false,updAt=0;
+const VER='v87';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{

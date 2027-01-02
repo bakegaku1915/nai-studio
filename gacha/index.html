@@ -163,10 +163,11 @@ let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;
 /* storage: IndexedDB with in-memory fallback */
 let idb=null;const mem={items:new Map,blobs:new Map,kv:new Map};
 /* NAI Studio は枠の名前（gs:番号、前の版から写すときは後ろに |old）で、どのガチャかを伝える。ガチャごとに保管場所を分ける */
-const GS=/^gs:([^|]+)(\|old)?$/.exec(window.name)||[];
+const GS=/^gs:([^|]+)(\|old)?(\|ro)?$/.exec(window.name)||[];
+/* |ro：マクロの実行中に中身を編集している間、代わりに回すための写し。何も保存しない */
 /* 回した結果や固定は localStorage に入るので、それもガチャごとに分ける（この枠の中だけ、名前の後ろに番号を付ける） */
 if(GS[1])try{const P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,k=x=>x+'@'+GS[1];
- P.getItem=function(x){const v=g.call(this,k(x));return v===null&&GS[2]?g.call(this,x):v};P.setItem=function(x,v){st.call(this,k(x),v)};P.removeItem=function(x){rm.call(this,k(x))}}catch(e){}
+ P.getItem=function(x){const v=g.call(this,k(x));return v===null&&GS[2]?g.call(this,x):v};P.setItem=function(x,v){if(!GS[3])st.call(this,k(x),v)};P.removeItem=function(x){if(!GS[3])rm.call(this,k(x))}}catch(e){}
 const dbOpen=n=>new Promise(res=>{try{const r=indexedDB.open(n,1);r.onupgradeneeded=()=>['items','blobs','kv'].forEach(n=>r.result.createObjectStore(n));r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 async function openDB(){
  idb=await dbOpen(GS[1]?'nai-gacha-'+GS[1]:'nai-gacha');
@@ -177,7 +178,7 @@ async function openDB(){
  o.close();
 }
 function tx(store,mode,fn){return new Promise((res,rej)=>{const t=idb.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=()=>rej(t.error)})}
-const put=(s,k,v)=>idb?tx(s,'readwrite',o=>o.put(v,k)):Promise.resolve(mem[s].set(k,v));
+const put=(s,k,v)=>GS[3]?Promise.resolve():idb?tx(s,'readwrite',o=>o.put(v,k)):Promise.resolve(mem[s].set(k,v));
 const get=(s,k)=>idb?tx(s,'readonly',o=>o.get(k)):Promise.resolve(mem[s].get(k));
 const del=(s,k)=>idb?tx(s,'readwrite',o=>o.delete(k)):Promise.resolve(mem[s].delete(k));
 const all=s=>idb?tx(s,'readonly',o=>o.getAll()):Promise.resolve([...mem[s].values()]);
@@ -2722,6 +2723,7 @@ window.GE=(()=>{
    const fv=tdFavs();for(const x of tdGachas())if(x.slots.some(s=>tdPool(s,fv).length))l.push({id:x.id,name:x.name,say:x.slots.map(s=>s.n).join('・')});
    return l},
   /* 順番ガチャ：roll は今の組み合わせを出すだけ。1枚できたら step で進める（失敗した分を飛ばさないため） */
+  flush:keep,pos:()=>JSON.parse(JSON.stringify(tdSq().pos)),setPos(p){tdSq().pos=JSON.parse(JSON.stringify(p));saveCfg()},
   step(){const st=tdSqState();delete LK.pick.seq;tdSqStep(st,1);tdSqKeep(st)},
   first(){const st=tdSqState();for(const x of st)x.i=0;delete LK.pick.seq;tdSqKeep(st)},
   rollOne(k){
