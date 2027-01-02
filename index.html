@@ -2045,8 +2045,8 @@ const gaSay=m=>m.ga==='mix'?'保管庫のまとめガチャ':'工房のガチャ
 function drawM(){
  drawGuard();
  $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
-  if(m.ga)return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">🎲 ${esc(m.name)}</b><div class="mute">${gaSay(m)}を1枚ごとに回す・${m.rep?'プロンプトと入れ替え':'プロンプトの後ろに足す'}<br>${mInfo(m)}</div><label>何枚作る？（空欄なら、止めるまで）<input data-max type="number" inputmode="numeric" min="1" value="${m.max||''}" placeholder="止めるまで"></label><div class="row"><button data-m="run" class="pri" style="flex:1 1 40%;min-height:48px"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':'実行'}</button><button data-m="edit">設定</button><button data-m="del" class="bad">削除</button></div></div>`;
-  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
+  if(m.ga)return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">🎲 ${esc(m.name)}</b><div class="mute">${gaSay(m)}を1枚ごとに回す・${m.rep?'プロンプトと入れ替え':'プロンプトの後ろに足す'}<br>${mInfo(m)}</div><label>何枚作る？（空欄なら、止めるまで）<input data-max type="number" inputmode="numeric" min="1" value="${m.max||''}" placeholder="止めるまで"></label><div class="row"><button data-m="run" class="pri" style="flex:1 1 40%;min-height:48px"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':'実行'}</button><button data-m="edit">設定</button><button data-m="name">名前を変える</button><button data-m="del" class="bad">削除</button></div></div>`;
+  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="name">名前を変える</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
  $('#mChain').hidden=MACROS.length<2&&!chainLeft().length;
 }
 $('#mlist').addEventListener('input',e=>{if(e.target.dataset.max===undefined)return;const m=MACROS.find(x=>x.id===e.target.closest('[data-id]').dataset.id);if(m){m.max=num(e.target.value,1,1e6,0);saveM()}});
@@ -2185,9 +2185,23 @@ $('#medit').onclick=e=>{
  if(old)MACROS[MACROS.indexOf(old)]=m;else MACROS.unshift(m);
  saveM();MED=null;drawMed();drawM();toast('保存しました');if(a==='run')startMacro(m);
 };
+/* 名前だけを変える。中身や進み具合には触れないので、実行中でも変えられる */
+function nameSheet(id){
+ const m0=MACROS.find(x=>x.id===id);if(!m0)return;
+ const el=sheet(`<h2 style="margin-top:0">マクロの名前を変える</h2><div class="col"><label>新しい名前<input id="mnT" maxlength="60" enterkeyhint="done" autocomplete="off" value="${esc(m0.name)}"></label><button id="mnOk" class="pri" style="min-height:48px">保存</button></div>`),t=el.querySelector('#mnT');
+ const ok=()=>{
+  const name=t.value.trim(),m=MACROS.find(x=>x.id===id);   // 開いている間に共有で入れ替わることがあるので、探し直す
+  if(!name)return toast('名前を入れてください');if(!m){closeSheet();return toast('マクロが見つかりません')}
+  m.name=name;if(RUN)for(const c of RUN.list){const q=c.id===id&&RUN.info.get(c);if(q)q.m.name=name}
+  if(MED&&MED.id===id){MED.name=name;const i=$('#medit [name=name]');if(i)i.value=name}
+  saveM();closeSheet();drawM();drawRun();toast('名前を変えました')};
+ el.querySelector('#mnOk').onclick=ok;t.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();ok()}};
+ t.focus();t.select();
+}
 $('#mlist').onclick=e=>{
  const b=e.target.closest('[data-m]'),m=b&&MACROS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!m)return;
  const a=b.dataset.m;
+ if(a==='name')return nameSheet(m.id);
  if(a==='run'||a==='first')startMacro(m,a==='first');else if(a!=='copy'&&RUN&&RUN.list.some(c=>c.id===m.id))toast('実行中か順番待ちのマクロです。終わってから操作してください');
  else if(a==='edit')m.ga?gaSheet(m):openMed(m);
  else if(a==='copy'){MACROS.splice(MACROS.indexOf(m)+1,0,{...JSON.parse(JSON.stringify(m)),id:nid(),name:m.name+' のコピー',pos:0});saveM();drawM()}
