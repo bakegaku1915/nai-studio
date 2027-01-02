@@ -451,15 +451,22 @@ function buildBody(s,seed,extra){
  s=eff(s);
  const pr=fullPrompt(s),ng=fullNeg(s);
  const v4=/diffusion-[4-9]/.test(s.model),action=s.inpaint?'infill':s.i2i?'img2img':'generate';
- const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!preQ(s),seed,negative_prompt:ng,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:false,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
- // V4・V4.5は、公式の画面と同じ版と値で送る（公式は sm・sm_dyn・uncond_scale を送らない）
- if(/diffusion-4/.test(s.model)){delete p.sm;delete p.sm_dyn;delete p.uncond_scale;Object.assign(p,{params_version:3,autoSmea:false},s.sampler==='k_euler_ancestral'?{deliberate_euler_ancestral_bug:false,prefer_brownian:true}:{})}
+ const p={width:s.w,height:s.h,scale:s.scale,sampler:s.sampler,steps:s.steps,n_samples:1,ucPreset:0,qualityToggle:!!preQ(s),seed,negative_prompt:ng,noise_schedule:v4&&s.noise_schedule==='native'?'karras':s.noise_schedule,add_original_image:true,cfg_rescale:+s.rescale||0,controlnet_strength:1,dynamic_thresholding:false,legacy:false,sm:false,sm_dyn:false,uncond_scale:1,legacy_v3_extend:false};
+ // V4以降は、公式の画面と同じ版と値で送る（公式は sm・sm_dyn・uncond_scale を送らない）
+ if(v4){
+  const v5=/diffusion-5/.test(s.inpaint?inpModel(s.model):s.model);
+  delete p.sm;delete p.sm_dyn;delete p.uncond_scale;
+  Object.assign(p,{params_version:v5?4:3,autoSmea:false,inpaintImg2ImgStrength:1,normalize_reference_strength_multiple:true},s.sampler==='k_euler_ancestral'?{deliberate_euler_ancestral_bug:false,prefer_brownian:true}:{},v5?{straight_alpha:true,...(s.tbg?{tag_hint_transparent_background:true}:{})}:{});
+ }
  if(isEco(s.model))delete p.cfg_rescale;
  // Variety+：描き始めだけCFGを外す。V5にはない
  if(s.vplus&&/diffusion-[34]/.test(s.model))p.skip_cfg_above_sigma=(/4-5/.test(s.model)?58:19)*Math.sqrt(s.w*s.h/1011712);
- if(action==='img2img')p.extra_noise_seed=seed;
+ // 元の絵に足すノイズは、公式と同じく別の番号（seed-1）にする。同じ番号だと描くときのノイズと重なる
+ if(action!=='generate')p.extra_noise_seed=seed>0?seed-1:1;
+ if(action==='img2img')p.color_correct=false;
  if(v4){
   const ch=charsOn(s),coords=!!s.coords&&ch.length>0,ctr=c=>coords?posOf(c,s.inpaint?inpModel(s.model):s.model):{x:.5,y:.5},cap=k=>ch.map(c=>({char_caption:c[k].trim(),centers:[ctr(c)]}));
+  p.use_coords=coords;
   p.v4_prompt={caption:{base_caption:pr,char_captions:cap('prompt')},use_coords:coords,use_order:true};
   p.v4_negative_prompt={caption:{base_caption:ng,char_captions:cap('uc')},legacy_uc:false};
   if(ch.length)p.characterPrompts=ch.map(c=>({prompt:c.prompt.trim(),uc:c.uc.trim(),center:ctr(c),enabled:true}));
@@ -1320,7 +1327,7 @@ $('#paint').addEventListener('click',async e=>{
  if(busy)return toast('ほかの生成が終わるまで待ってください');
  const m=maskOut();if(!m)return toast('直したい所を塗ってください');
  const s=paintS(),err=check(s);if(err)return toast(err);
- const str=+ie2(s.inpaint.str),x={image:await toB64Png(PT.base),mask:await toB64Png(m),strength:str,add_original_image:true,inpaintImg2ImgStrength:str,...(str<1?{img2img:{strength:str,color_correct:true}}:{})};
+ const str=+ie2(s.inpaint.str),x={image:await toB64Png(PT.base),mask:await toB64Png(m),strength:.7,noise:0,add_original_image:true,inpaintImg2ImgStrength:str,...(str<1?{img2img:{strength:str,color_correct:true}}:{})};
  const sb=$('#paint [data-p=stop]');sb.hidden=false;b.disabled=true;let out=null;
  await runJobs([{s,seed:rnd(),extra:{...extraOf(s),...x},label:'部分修正'}],$('#res'),stFn($('#pst')),false,{onRec:r=>out=r});
  if(out){paintClose();openView(out,null,resList)}else{sb.hidden=true;b.disabled=false}
