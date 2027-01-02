@@ -132,7 +132,7 @@ button.done{color:var(--good);border-color:var(--good)}
 .hp{margin:0}.hp dt{font-weight:700;margin-top:10px;overflow-wrap:anywhere}.hp dd{margin:2px 0 0}
 .now{font-size:12px;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:0 5px;margin-left:4px}
 .tip{border-left:3px solid var(--accent);padding-left:10px}
-#gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;visibility:hidden}#gaf.on{inset:0;left:0;width:100%;height:100%;visibility:visible;z-index:70;background:var(--bg)}
+iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;visibility:hidden}iframe.gaf.on{inset:0;left:0;width:100%;height:100%;visibility:visible;z-index:70;background:var(--bg)}
 .mstep{display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line);padding-top:10px}
 .mex mark{background:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit;border-radius:3px;font-weight:700}
 .mtp{display:flex;flex-direction:column;align-items:flex-start;text-align:left;width:100%;gap:2px}
@@ -2010,9 +2010,9 @@ function subGacha(b){
 // lists: 1行1候補。プロンプト内の【リスト名】に入る（無ければ末尾に足す）。pos は次に作る番号
 // max：1回の枚数の上限。0 は上限なし（ランダムは止めるまで続ける）
 const INF=1e9,mLim=m=>m.max||INF,nText=n=>n>=INF?'止めるまで':n.toLocaleString('ja-JP')+'枚',num=(v,a,b,d)=>{v=Math.round(+v);return Number.isFinite(v)&&v?Math.max(a,Math.min(b,v)):d};
-// ga：ガチャのマクロ（mix＝まとめガチャ（gacha/）を1枚ごとに回す／app＝工房のガチャを1枚ごとに回す）。hk は前の版の名残りで mix に直す。rep：生成タブのプロンプトに足さず、入れ替える
+// ga：ガチャのマクロ（mix＝まとめガチャ（gacha/）を1枚ごとに回す／app＝工房のガチャを1枚ごとに回す）。hk は前の版の名残りで mix に直す。rep：生成タブのプロンプトに足さず、入れ替える。mix はマクロ1つにつき中身を1つ持つ（gs が無いものは、中身が1つしか持てなかった頃のマクロ）
 const cleanM=m=>({...(m.ga==='hk'?cleanM0({...m,name:'まとめガチャ',ga:'mix',lists:[],mode:'rand',max:100,rep:true,pos:0}):cleanM0(m))});
-const cleanM0=m=>({...(m.ga==='mix'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),lists:m.lists.map(l=>({name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
+const cleanM0=m=>({...(m.ga==='mix'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),...(m.gs?{gs:1}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),lists:m.lists.map(l=>({name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
 let MACROS=LS.get('macros',[]).map(cleanM),MED=null;
 const saveM=()=>LS.set('macros',MACROS);
 const mTotal=m=>m.mode==='rand'?mLim(m):(m.lists.length?(m.mode==='zip'?Math.max(...m.lists.map(l=>l.items.length)):m.lists.reduce((a,l)=>a*l.items.length,1)):1)*m.n;
@@ -2066,30 +2066,52 @@ function tplSheet(){
 }
 $('#mTpl').onclick=tplSheet;
 /* まとめガチャ。保管庫と同じものを gacha/ に置き、見えない枠の中で動かす。タグなどの中身は保管庫から取り込み、この端末の中だけに保存する */
-const GAF={f:null,p:null,w:null};
-const gaLoad=()=>GAF.p||(GAF.p=new Promise((ok,ng)=>{
- const f=GAF.f=document.createElement('iframe');f.title='まとめガチャ';f.id='gaf';f.src='gacha/index.html';const t=setTimeout(()=>ng(Error('時間切れ')),30000);
- f.onload=async()=>{try{const g=f.contentWindow.GE;if(!g)throw Error('読み込めませんでした');await g.ready;clearTimeout(t);GAF.w=g;ok(g)}catch(e){clearTimeout(t);ng(e)}};
- document.body.append(f)}).catch(e=>{GAF.f&&GAF.f.remove();GAF.f=GAF.p=GAF.w=null;throw Error('まとめガチャを読み込めませんでした。電波のよい所で、もう一度試してください')}));
-function gaRoll(){let t='';for(let i=0;i<3&&!t;i++)t=GAF.w?GAF.w.roll():'';if(!t)throw Error('ガチャの結果が空でした。「ガチャの中身を変える」で、チェックを確かめてください');return t}
-const gaShow=v=>{if(GAF.f){if(v)GAF.w.show();GAF.f.classList.toggle('on',v)}};
-window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='gacha-close'){gaShow(false);gaBack&&gaBack()}});
+// 中身はガチャごとに別の保管場所（nai-gacha-マクロのid）に分け、枠も1つずつ持つ。old：前の版で取り込んだ中身を、最初の1回だけ写す
+const GAF=new Map(),gaW=id=>GAF.get(id)?.w||null,mixM=()=>MACROS.filter(m=>m.ga==='mix');
+const gaDrop=id=>{const g=GAF.get(id);if(g){GAF.delete(id);g.f.remove()}};
+function gaLoad(id,old,keep=[]){
+ const had=GAF.get(id);if(had)return had.p;
+ // 開きすぎるとメモリーを使うので、使っていない枠から閉じる
+ for(const k of[...GAF.keys()]){if(GAF.size<4)break;if(!keep.includes(k)&&GAF.get(k).w&&!GAF.get(k).f.classList.contains('on')&&!(RUN&&RUN.list.some(c=>c.id===k)))gaDrop(k)}
+ const f=document.createElement('iframe'),g={f,w:null,p:null};GAF.set(id,g);
+ g.p=new Promise((ok,ng)=>{
+  f.title='まとめガチャ';f.className='gaf';f.name='gs:'+id+(old?'|old':'');f.src='gacha/index.html';const t=setTimeout(()=>ng(Error('時間切れ')),30000);
+  f.onload=async()=>{try{const w=f.contentWindow.GE;if(!w)throw Error('読み込めませんでした');await w.ready;clearTimeout(t);g.w=w;ok(w)}catch(e){clearTimeout(t);ng(e)}};
+  document.body.append(f)}).catch(e=>{if(GAF.get(id)===g)GAF.delete(id);f.remove();throw Error('まとめガチャを読み込めませんでした。電波のよい所で、もう一度試してください')});
+ return g.p;
+}
+function gaRoll(id){const w=gaW(id);if(!w)throw Error('ガチャの準備ができていません。もう一度「実行」を押してください');let t='';for(let i=0;i<3&&!t;i++)t=w.roll();if(!t)throw Error('ガチャの結果が空でした。「ガチャの中身を変える」で、チェックを確かめてください');return t}
+const gaShow=(id,v)=>{const g=GAF.get(id);if(g&&g.w){if(v)g.w.show();g.f.classList.toggle('on',v)}};
+window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='gacha-close')for(const[id,g]of GAF)if(g.f.contentWindow===e.source){gaShow(id,false);gaBack&&gaBack()}});
 let gaBack=null;
+/* マクロを消したら、取り込んだ中身も消す */
+function gaErase(id){gaDrop(id);try{indexedDB.deleteDatabase('nai-gacha-'+id);if(!mixM().some(m=>!m.gs))indexedDB.deleteDatabase('nai-gacha')}catch(e){}}
+const gaNew=()=>{let k='まとめガチャ',i=2;while(MACROS.some(x=>x.name===k))k='まとめガチャ'+i++;return k};
 /* 始める前に、まとめガチャが使えるか確かめる */
 async function gaReady(ms){
- if(!ms.some(m=>m&&m.ga==='mix')||GAF.w&&GAF.w.at())return true;
- toast('ガチャを準備しています');try{await gaLoad()}catch(e){toast(e.message);return false}
- if(GAF.w.at())return true;gaSheet(ms.find(m=>m.ga==='mix'));toast('先に、保管庫のガチャを取り込んでください');return false;
+ const l=ms.filter(m=>m&&m.ga==='mix'),ids=l.map(m=>m.id);if(l.some(m=>!gaW(m.id)))toast('ガチャを準備しています');
+ for(const m of l){
+  let w;try{w=await gaLoad(m.id,!m.gs,ids)}catch(e){toast(e.message);return false}
+  if(!w.at()){gaSheet(m);toast(`先に「${m.name}」に、保管庫のガチャを取り込んでください`);return false}
+ }
+ return true;
 }
 const GCATS=['髪','目','表情','服','ポーズ','構図','背景','季節・天気','光・色'];
 const CNTS=[50,100,200,300];
 async function gaSheet(m){
- const find=k=>m&&m.ga===k?m:MACROS.find(x=>x.ga===k),st={src:m?m.ga:LS.get('gasrc2','mix'),err:'',box:false,max:null,rep:null,ex:''};
+ const st={src:m?m.ga:LS.get('gasrc2','mix'),err:'',box:false,max:null,rep:null,nm:null,ex:'',id:'',nid:nid()};
+ // id：選んでいるまとめガチャ（空なら新しく取り込む）、nid：新しく作るときの番号
+ {const a=mixM(),l=LS.get('gaid','');st.id=(m&&m.ga==='mix'?m:a.find(x=>x.id===l)||a[0]||{}).id||''}
+ const first=!mixM().length;
+ const find=k=>k==='mix'?MACROS.find(x=>x.id===st.id):m&&m.ga===k?MACROS.find(x=>x.id===m.id):MACROS.find(x=>x.ga===k),cur=()=>st.id||st.nid;
+ const open=()=>!$('#sheet').hidden&&!!$('#sheet').querySelector('[data-gas="'+st.nid+'"]');
  const draw=()=>{
-  const o=find(st.src),mix=st.src==='mix',g=GAF.w,at=mix&&g?g.at():0,ok=!mix||!!at,rep=st.rep??(o?!!o.rep:mix),max=st.max??(o?o.max||'':100),cats=o&&!mix?o.lists.map(l=>l.name):LAB.g;
-  const el=sheet(`<h2 style="margin-top:0">🎲 ガチャで自動生成</h2><p class="mute">ガチャを回す → 結果をプロンプトに入れて1枚生成 → できたらまたガチャを回す、を自動で繰り返します。</p><div class="col">
-  ${mix?(!g?`<p class="mute">${st.err?`<span style="color:var(--bad)">${esc(st.err)}</span>`:'まとめガチャを準備しています…'}</p>`:`<div class="lib"><b>${at?'保管庫のまとめガチャ':'最初の1回だけ：保管庫のガチャを取り込む'}</b>${at?`<div class="mute">${esc(g.info().join('・'))||'チェックの付いたガチャがありません'}<br>${new Date(at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に取り込み</div>`:'<p class="mute" style="margin:0">保管庫の「まとめガチャ」で「🤖 NAI Studioにこのガチャを渡す」を押し、コピーしてから、下のボタンを押してください。次からは要りません。</p>'}
-   ${at?'<div class="row"><button id="gaE">ガチャの中身を変える</button><button id="gaX">試しに回す</button></div>':''}<button id="gaP" class="${at?'':'pri'}" style="min-height:${at?40:52}px">📋 保管庫のガチャを取り込${at?'み直す':'む'}</button>
+  const o=find(st.src),mix=st.src==='mix',g=gaW(cur()),at=mix&&g?g.at():0,ok=!mix||!!at,rep=st.rep??(o?!!o.rep:mix),max=st.max??(o?o.max||'':100),nm=st.nm??(o?o.name:mix?gaNew():'工房のガチャ'),cats=o&&!mix?o.lists.map(l=>l.name):LAB.g;
+  const el=sheet(`<h2 style="margin-top:0" data-gas="${st.nid}">🎲 ガチャで自動生成</h2><p class="mute">ガチャを回す → 結果をプロンプトに入れて1枚生成 → できたらまたガチャを回す、を自動で繰り返します。</p><div class="col">
+  ${mix&&mixM().length?`<div class="col" style="gap:6px"><b>使うガチャ</b><div class="row">${mixM().map(x=>`<button class="chip${x.id===st.id?' on':''}" data-gid="${esc(x.id)}" aria-pressed="${x.id===st.id}" style="overflow-wrap:anywhere">${esc(x.name)}</button>`).join('')}<button class="chip${st.id?'':' on'}" data-gid="" aria-pressed="${!st.id}">＋ 新しく取り込む</button></div></div>`:''}
+  <label>${o?'名前':'このガチャの名前'}<input name="gnm" maxlength="60" autocomplete="off" value="${esc(nm)}"></label>
+  ${mix?(!g?`<p class="mute">${st.err?`<span style="color:var(--bad)">${esc(st.err)}</span>`:'まとめガチャを準備しています…'}</p>`:`<div class="lib"><b>${at?'取り込んだ中身':'保管庫のガチャを取り込む'}</b>${at?`<div class="mute">${esc(g.info().join('・'))||'チェックの付いたガチャがありません'}<br>${new Date(at).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}に取り込み</div>`:'<p class="mute" style="margin:0">保管庫の「まとめガチャ」で「🤖 NAI Studioにこのガチャを渡す」を押し、コピーしてから、下のボタンを押してください。'+(st.id?'':'いま持っているガチャはそのまま残ります。')+'</p>'}
+   ${at?'<div class="row"><button id="gaE">ガチャの中身を変える</button><button id="gaX">試しに回す</button></div>':''}<button id="gaP" class="${at?'':'pri'}" style="min-height:${at?40:52}px">📋 ${at?'このガチャに取り込み直す（上書き）':'保管庫のガチャを取り込む'}</button>
    <div id="gaB" class="col"${st.box?'':' hidden'}><p class="mute" style="margin:0">下の欄を長押しして「ペースト」を押してください。</p><textarea id="gaT" aria-label="保管庫のガチャ"></textarea></div>${st.ex?`<pre style="max-height:10em;overflow:auto">${esc(st.ex)}</pre>`:''}</div>`)
    :`<div class="lib"><b>回す項目</b><div class="row" id="gaC" style="gap:10px">${GCATS.map(c=>`<label class="inline" style="flex:0 0 auto"><input type="checkbox" value="${c}"${cats.includes(c)?' checked':''}>${c}</label>`).join('')}</div></div>`}
   ${ok?`<label>何枚作る？（空欄なら、止めるまで続ける）<input name="max" type="number" inputmode="numeric" min="1" value="${esc(max)}" placeholder="止めるまで"></label><div class="row">${CNTS.map(n=>`<button class="chip" data-n="${n}">${n}枚</button>`).join('')}<button class="chip" data-n="">止めるまで</button></div>
@@ -2097,25 +2119,36 @@ async function gaSheet(m){
   <p class="mute" style="margin:0">モデル・サイズ・ネガティブ・キャラクタープロンプトは「生成」タブの設定を使います。「生成」タブのプロンプトは消えません。</p>
   <div class="row"><button id="gaGo" class="pri" style="flex:1 1 60%;min-height:52px;font-size:16px">${RUN?'次に追加':'実行'}</button><button id="gaOk" style="min-height:52px">保存だけ</button></div>`:''}
   <details${mix?'':' open'}><summary class="mute">ほかのガチャを使う</summary>${pick('どのガチャを使う？','src',st.src,[['mix','保管庫のまとめガチャ'],['app','NAI Studioの工房のガチャ']])}</details></div>`);
-  const q=x=>el.querySelector(x),hold=()=>{if(q('[name=max]')){st.max=q('[name=max]').value;st.rep=!!q('[name=rep]').value}};
-  q('[name=src]').onchange=e=>{st.src=e.target.value;st.max=st.rep=null;st.ex='';LS.set('gasrc2',st.src);draw();prep()};
+  const q=x=>el.querySelector(x),hold=()=>{if(q('[name=max]')){st.max=q('[name=max]').value;st.rep=!!q('[name=rep]').value}if(q('[name=gnm]').value!==nm)st.nm=q('[name=gnm]').value};
+  el.querySelectorAll('[data-gid]').forEach(b=>b.onclick=()=>{if(b.dataset.gid===st.id)return;st.id=b.dataset.gid;st.max=st.rep=st.nm=null;st.ex=st.err='';st.box=false;if(st.id)LS.set('gaid',st.id);draw();prep()});
+  q('[name=src]').onchange=e=>{st.src=e.target.value;st.max=st.rep=st.nm=null;st.ex='';LS.set('gasrc2',st.src);draw();prep()};
   el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{q('[name=max]').value=b.dataset.n});
-  const put=async x=>{hold();toast('取り込んでいます');const err=await GAF.w.take(x);if(err)return toast(err);st.box=false;st.ex='';draw();toast('ガチャを取り込みました。次からは「実行」だけで動きます')};
+  const put=async x=>{
+   hold();const id=cur(),w=gaW(id),o=find('mix');if(!w)return toast('ガチャを準備しています。少し待ってください');
+   if(st.busy)return;if(w.at()&&!confirm(`「${o?o.name:nm}」の中身を、コピーしたガチャで上書きします。よろしいですか？\n別に持ちたいときは「＋ 新しく取り込む」を選んでください。`)){if(q('#gaT'))q('#gaT').value='';return}
+   st.busy=true;toast('取り込んでいます');let err;try{err=await w.take(x)}catch(e){err='取り込めませんでした。もう一度試してください'}st.busy=false;if(err)return toast(err);
+   // 新しいガチャは、取り込んだ時点でマクロの一覧に入れる
+   let name=(st.nm??nm).trim()||gaNew();
+   if(!MACROS.some(y=>y.id===id)){MACROS.unshift(cleanM({id,gs:1,name,ga:'mix',lists:[],mode:'rand',n:1,max:100,rep:true,wait:3}));saveM();drawM();st.nm=null}
+   else name=MACROS.find(y=>y.id===id).name;
+   LS.set('gaid',id);if(cur()===id){st.id=id;st.box=false;st.ex='';if(open())draw()}toast(`「${name}」に取り込みました。次からは「実行」だけで動きます`)};
   if(q('#gaP'))q('#gaP').onclick=async()=>{let x='';try{x=await navigator.clipboard.readText()}catch(e){st.box=true;q('#gaB').hidden=false;return q('#gaT').focus()}put(x)};
   if(q('#gaT'))q('#gaT').oninput=e=>{if(e.target.value.trim())put(e.target.value)};
-  if(q('#gaX'))q('#gaX').onclick=()=>{hold();try{st.ex=gaRoll()}catch(e){return toast(e.message)}draw()};
-  if(q('#gaE'))q('#gaE').onclick=()=>{hold();gaBack=()=>{gaBack=null;st.ex='';draw()};gaShow(true)};
+  if(q('#gaX'))q('#gaX').onclick=()=>{hold();try{st.ex=gaRoll(cur())}catch(e){return toast(e.message)}draw()};
+  if(q('#gaE'))q('#gaE').onclick=()=>{hold();gaBack=()=>{gaBack=null;st.ex='';draw()};gaShow(cur(),true)};
   const save=()=>{
    if(o&&RUN&&RUN.list.some(c=>c.id===o.id)&&!mix){toast('実行中か順番待ちです。終わってから操作してください');return null}
    let lists=[];
    if(!mix){const c=[...el.querySelectorAll('#gaC input:checked')].map(i=>i.value);if(!c.length){toast('回す項目を選んでください');return null}
     lists=c.map(n=>({name:n,to:0,items:DICT.filter(e=>e.cat===n).map(e=>e.en)})).filter(l=>l.items.length)}
-   const n=cleanM({...(o||{id:nid(),name:mix?'まとめガチャ':'工房のガチャ',wait:3}),ga:st.src,rep:!!q('[name=rep]').value,lists,max:q('[name=max]').value,mode:'rand',n:1,pos:0});
-   if(o)MACROS[MACROS.indexOf(o)]=n;else MACROS.unshift(n);saveM();closeSheet();drawM();return n};
+   const n=cleanM({...(o||{...(mix?{id:st.nid,gs:1}:{id:nid()}),wait:3}),name:q('[name=gnm]').value.trim()||(o?o.name:mix?gaNew():'工房のガチャ'),ga:st.src,rep:!!q('[name=rep]').value,lists,max:q('[name=max]').value,mode:'rand',n:1,pos:0});
+   if(o)MACROS[MACROS.indexOf(o)]=n;else MACROS.unshift(n);if(mix)LS.set('gaid',n.id);if(RUN)for(const c of RUN.list){const i=c.id===n.id&&RUN.info.get(c);if(i)i.m.name=n.name}saveM();closeSheet();drawM();drawRun();return n};
   if(q('#gaOk'))q('#gaOk').onclick=()=>{if(save())toast('保存しました')};
   if(q('#gaGo'))q('#gaGo').onclick=()=>{const n=save();if(n)startMacro(n)};
  };
- const prep=()=>{if(st.src==='mix'&&!GAF.w)gaLoad().then(()=>{if(!$('#sheet').hidden&&$('#sheet h2')?.textContent.includes('ガチャで自動生成'))draw()},e=>{st.err=e.message;draw()})};
+ const prep=()=>{const id=cur(),x=MACROS.find(y=>y.id===id);if(st.src==='mix'&&!gaW(id))gaLoad(id,x?!x.gs:first).then(()=>{if(open()&&cur()===id){hold0();draw()}},e=>{if(open()&&cur()===id){st.err=e.message;draw()}})};
+ // 準備を待つ間に入れた名前を消さない
+ const hold0=()=>{const i=$('#sheet [name=gnm]');if(i&&i.value!==i.defaultValue)st.nm=i.value};
  draw();prep();
 }
 $('#mGa').onclick=()=>gaSheet(null);
@@ -2205,7 +2238,7 @@ $('#mlist').onclick=e=>{
  if(a==='run'||a==='first')startMacro(m,a==='first');else if(a!=='copy'&&RUN&&RUN.list.some(c=>c.id===m.id))toast('実行中か順番待ちのマクロです。終わってから操作してください');
  else if(a==='edit')m.ga?gaSheet(m):openMed(m);
  else if(a==='copy'){MACROS.splice(MACROS.indexOf(m)+1,0,{...JSON.parse(JSON.stringify(m)),id:nid(),name:m.name+' のコピー',pos:0});saveM();drawM()}
- else if(a==='del'&&confirm('マクロ「'+m.name+'」を削除しますか？')){if(MED&&MED.id===m.id){MED=null;drawMed()}MACROS=MACROS.filter(x=>x!==m);saveM();drawM()}
+ else if(a==='del'&&confirm('マクロ「'+m.name+'」を削除しますか？'+(m.ga==='mix'?'\n取り込んだガチャの中身も、この端末から消えます。':''))){if(MED&&MED.id===m.id){MED=null;drawMed()}MACROS=MACROS.filter(x=>x!==m);saveM();drawM();if(m.ga==='mix')gaErase(m.id)}
 };
 /* 実行前の確認。問題があれば err、Anlasなどの注意は warn に入る */
 function mPrep(m){
@@ -2302,7 +2335,7 @@ async function runChain(list,fresh,single){
    const{m,q}=info.get(c),k=c.from+c.done;
    if(c!==R.cur&&(!k||m.seed==null))m.seed=/^\d+$/.test(q.s.seed)?+q.s.seed:rnd();
    R.cur=c;R.gen=true;drawRun();
-   const p=m.ga==='mix'?[gaRoll()]:mPicks(m,k);R.now=p.join(', ');drawRun();
+   const p=m.ga==='mix'?[gaRoll(m.id)]:mPicks(m,k);R.now=p.join(', ');drawRun();
    return{s:{...q.s,...mApply(m,q.base,q.s.chars,p)},extra:extraOf(q.s),label:m.ga==='mix'?'':p.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
   }};
  if(fresh)[...$('#mres').children].forEach(dropCard);
@@ -2486,7 +2519,7 @@ function go(t){
  for(const k of['gen','lab','batch','his','set'])$('#p-'+k).hidden=k!==t;
  document.body.classList.toggle('gentab',t==='gen');
  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
- if(t==='his')renderHistory();if(t==='set'){usage();drawN()}if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ();drawM();if(MACROS.some(m=>m.ga==='mix'))gaLoad().catch(()=>{})}
+ if(t==='his')renderHistory();if(t==='set'){usage();drawN()}if(t==='lab')renderLab();if(t==='batch'){bCount();drawQ();drawM();const a=mixM();if(a.length===1)gaLoad(a[0].id,!a[0].gs).catch(()=>{})}
  scrollTo(0,0);
 }
 $('#tabs').onclick=e=>{const t=e.target.dataset.t;if(t)go(t)};

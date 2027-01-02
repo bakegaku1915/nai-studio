@@ -162,7 +162,17 @@ let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;
 
 /* storage: IndexedDB with in-memory fallback */
 let idb=null;const mem={items:new Map,blobs:new Map,kv:new Map};
-function openDB(){return new Promise(res=>{try{const r=indexedDB.open('nai-gacha',1);r.onupgradeneeded=()=>['items','blobs','kv'].forEach(n=>r.result.createObjectStore(n));r.onsuccess=()=>{idb=r.result;res()};r.onerror=()=>res()}catch(e){res()}})}
+/* NAI Studio は枠の名前（gs:番号、前の版から写すときは後ろに |old）で、どのガチャかを伝える。ガチャごとに保管場所を分ける */
+const GS=/^gs:([^|]+)(\|old)?$/.exec(window.name)||[];
+const dbOpen=n=>new Promise(res=>{try{const r=indexedDB.open(n,1);r.onupgradeneeded=()=>['items','blobs','kv'].forEach(n=>r.result.createObjectStore(n));r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+async function openDB(){
+ idb=await dbOpen(GS[1]?'nai-gacha-'+GS[1]:'nai-gacha');
+ if(!idb||!GS[2]||await get('kv','cfg').catch(()=>1))return;
+ const o=await dbOpen('nai-gacha');if(!o)return;
+ try{const l=await new Promise((res,rej)=>{const l=[],r=o.transaction('kv').objectStore('kv').openCursor();r.onsuccess=()=>{const c=r.result;if(c){l.push([c.key,c.value]);c.continue()}else res(l)};r.onerror=()=>rej(r.error)});
+  if(l.length)await tx('kv','readwrite',s=>{let q;for(const[k,v]of l)q=s.put(v,k);return q})}catch(e){console.error(e)}
+ o.close();
+}
 function tx(store,mode,fn){return new Promise((res,rej)=>{const t=idb.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=()=>rej(t.error)})}
 const put=(s,k,v)=>idb?tx(s,'readwrite',o=>o.put(v,k)):Promise.resolve(mem[s].set(k,v));
 const get=(s,k)=>idb?tx(s,'readonly',o=>o.get(k)):Promise.resolve(mem[s].get(k));
