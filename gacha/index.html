@@ -2723,6 +2723,12 @@ window.GE=(()=>{
    const fv=tdFavs();for(const x of tdGachas())if(x.slots.some(s=>tdPool(s,fv).length))l.push({id:x.id,name:x.name,say:x.slots.map(s=>s.n).join('・')});
    return l},
   /* 順番ガチャ：roll は今の組み合わせを出すだけ。1枚できたら step で進める（失敗した分を飛ばさないため） */
+  /* 実行中の写しが、編集中の中身に合わせるためのもの。変わったチェックのまとめを返す（同じなら空） */
+  out:()=>JSON.stringify(cfg),
+  adopt(t){
+   if(t===this.ad)return'';const a=tdNsSnap(tdNsNow()),p=JSON.parse(JSON.stringify(tdSq().pos));this.ad=t;
+   cfg=JSON.parse(t);tdCache=null;tdSq().pos=p;lab();labRender();
+   const r=tdNsDiff(a,tdNsSnap(tdNsNow()));return r.n?tdNsSum(r):''},
   flush:keep,pos:()=>JSON.parse(JSON.stringify(tdSq().pos)),setPos(p){tdSq().pos=JSON.parse(JSON.stringify(p));saveCfg()},
   step(){const st=tdSqState();delete LK.pick.seq;tdSqStep(st,1);tdSqKeep(st)},
   first(){const st=tdSqState();for(const x of st)x.i=0;delete LK.pick.seq;tdSqKeep(st)},
