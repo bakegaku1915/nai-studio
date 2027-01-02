@@ -109,7 +109,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
 #shbadge.wait{background:#8a5a00}#show.ui #shbadge{top:calc(68px + env(safe-area-inset-top,0px))}
 #shsave.done{background:#1d7a4dcc}
 #shq{position:absolute;left:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;gap:6px}#shq button{min-height:52px;min-width:54px;padding:0 10px;opacity:.8;font-weight:700}#shq .on{opacity:1}#shq [data-h=fav2].on{background:#b3264acc}#shq [data-h=bad].on{background:#a35a00dd}
-.bdm{position:absolute;right:4px;bottom:4px;background:#a35a00;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;z-index:1}.bdm[hidden]{display:none}
+.bdm{position:absolute;right:4px;bottom:4px;background:#a35a00;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;z-index:1}.bdm[hidden]{display:none}.svt{position:absolute;left:4px;bottom:4px;background:#000a;color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
 #shok{position:absolute;left:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;background:#000c;color:#fff;border-radius:8px;padding:6px 12px 6px 6px;font-size:13px;pointer-events:none}
 #shok img{width:40px;height:40px;object-fit:cover;border-radius:4px}
 #shinfo{position:absolute;left:12px;right:12px;bottom:calc(140px + env(safe-area-inset-bottom,0px));max-height:5em;overflow:hidden;background:#0009;color:#fff;border-radius:8px;padding:6px 10px;font-size:12.5px;overflow-wrap:anywhere;pointer-events:none}
@@ -288,7 +288,7 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
 </section>
 
 <section id="p-his" hidden>
- <div class="row"><input id="hq" type="search" placeholder="プロンプト・♥・破綻で検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hbad" class="chip">破綻だけ</button><button id="hor" class="chip on" hidden></button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
+ <div class="row"><input id="hq" type="search" placeholder="プロンプト・♥・破綻で検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hsvd" class="chip">保存した履歴</button><button id="hbad" class="chip">破綻だけ</button><button id="hor" class="chip on" hidden></button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
  <button id="hwant" class="pri" style="width:100%;margin-top:8px" hidden></button>
  <div class="row" id="hbar" hidden><button id="hdel" class="bad">削除</button><button id="hsave" class="pri">端末に保存</button><button id="hfv">♥にする</button><button id="hsv">保存済みの印</button><button id="hall">すべて選ぶ</button></div>
  <div class="row" id="htags" style="margin-top:8px;gap:6px"></div>
@@ -452,13 +452,17 @@ const dbAll=async()=>{const all=await tx('readonly',s=>s.getAll()),m=new Map((aw
 const dbPut=r=>tx('readwrite',s=>s.put(r));
 /* 1項目だけ書き換える（古い写しで♥や保存済みを上書きしない）。画面の印も合わせて直す */
 async function patchRec(rec,ch,rx){
+ if(!rx&&'saved'in ch)ch={...ch,svAt:ch.saved?Date.now():0};   // 保存した日時（もう一度保存したら、新しいほう）
  if(!rx){if('fav'in ch)hsMark(hsF,'hist',rec.id,ch.fav);if('saved'in ch)hsMark(hsV,'saved',rec.id,ch.saved);if('bad'in ch)hsMark(hsB,'hist',rec.id,ch.bad)}
  Object.assign(rec,ch);
  for(const b of BOXES)for(const c of $('#'+b).children)if(c._rec&&c._rec.id===rec.id){Object.assign(c._rec,ch);cardMarks(c)}
  hList.forEach((h,i)=>{if(h.id===rec.id){Object.assign(h,ch);const b=$('#hgrid').querySelector(`[data-i="${i}"]`);if(b)gridMarks(b,h)}});
  try{await markTx('readwrite',o=>{const g=o.get(rec.id);g.onsuccess=()=>o.put(Object.assign(g.result||{id:rec.id},ch))})}catch(e){toast('♥や保存済みの印を保存できませんでした')}
 }
-const markSaved=rs=>Promise.all(rs.filter(r=>!r.saved||r.want).map(r=>patchRec(r,{saved:true,want:false})));
+/* 保存した日時。記録を始める前の分は、共有用の印の日時を使う（作った日時と同じものは仮の値なので、記録なしとする） */
+const svT=r=>{const t=!r.saved?0:r.svAt||(hsV[r.id]&&hsV[r.id][0]?hsV[r.id][1]:0);return t&&t!==r.createdAt?t:0};
+const svTxt=r=>{const t=svT(r);if(!t)return'';const d=new Date(t);return`${d.getFullYear()===new Date().getFullYear()?'':d.getFullYear()+'年'}${d.getMonth()+1}月${d.getDate()}日 ${d.getHours()}:${String(d.getMinutes()).padStart(2,'0')}`};
+const markSaved=rs=>Promise.all(rs.map(r=>patchRec(r,{saved:true,want:false})));
 function cardMarks(c){const r=c._rec,f=c.querySelector('[data-a=fav]'),b=c.querySelector('[data-a=save]');f.textContent=r.fav?'♥':'♡';b.textContent=r.saved?'✓ 済':'保存';b.classList.toggle('done',!!r.saved);c.querySelector('.sv').hidden=!r.saved;c.querySelector('.bdm').hidden=!r.bad}
 function gridMarks(b,r){b.querySelectorAll('.fav,.sv,.bdm').forEach(x=>x.remove());b.insertAdjacentHTML('beforeend',(r.fav?'<span class="fav">♥</span>':'')+(r.saved?'<span class="sv">✓ 保存済み</span>':'')+(r.bad?'<span class="bdm">破綻</span>':''))}
 const dbDel=async id=>{await tx('readwrite',s=>s.delete(id));await markTx('readwrite',s=>s.delete(id)).catch(()=>{})};
@@ -1439,7 +1443,7 @@ function bulkSave(rs){
   draw();return;
  }
  if(!confirm(`${rs.length}枚を端末の「ダウンロード」に保存します。\n途中で「複数のファイルのダウンロード」を聞かれたら、許可してください。`))return;
- (async()=>{let n=0;for(const r of rs){dlRec(r);markSaved([r]);toast(`保存中 ${++n}/${rs.length}`);await sleep(450)}toast(`${rs.length}枚を保存しました`)})();
+ (async()=>{let n=0;for(const r of rs){dlRec(r);markSaved([r]);toast(`保存中 ${++n}/${rs.length}`);await sleep(450)}toast(`${rs.length}枚を保存しました`);if(hsvd&&!$('#p-his').hidden)renderHistory()})();
 }
 $('#hsave').onclick=()=>{if(!hsel||!hsel.size)return toast('画像を選んでください');askSaved(hList.filter(r=>hsel.has(r.id))).then(bulkSave)};
 
@@ -1721,7 +1725,7 @@ async function saveBlob(blob,name){
 function askSaved(rs){
  const old=rs.filter(r=>r.saved),nw=rs.filter(r=>!r.saved);if(!old.length)return Promise.resolve(rs);
  return new Promise(ok=>{
-  const el=sheet(`<h2 style="margin-top:0">${rs.length===1?'この画像は保存済みです':`${old.length}枚は保存済みです`}</h2><p class="mute">${rs.length===1?'もう一度保存すると、同じ画像が2枚になります。':nw.length?`選んだ${rs.length}枚のうち、まだ保存していないのは${nw.length}枚です。`:`選んだ${rs.length}枚は、すべて保存済みです。`}</p><div class="col">${nw.length?`<button class="pri" data-sv="new">まだの${nw.length}枚だけ保存</button>`:''}<button data-sv="all">${rs.length===1?'もう一度保存する':`保存済みも含めて${rs.length}枚を保存`}</button></div>`);
+  const el=sheet(`<h2 style="margin-top:0">${rs.length===1?'この画像は保存済みです':`${old.length}枚は保存済みです`}</h2><p class="mute">${rs.length===1?(svTxt(rs[0])?svTxt(rs[0])+'に保存しました。':'')+'もう一度保存すると、同じ画像が2枚になります。':nw.length?`選んだ${rs.length}枚のうち、まだ保存していないのは${nw.length}枚です。`:`選んだ${rs.length}枚は、すべて保存済みです。`}</p><div class="col">${nw.length?`<button class="pri" data-sv="new">まだの${nw.length}枚だけ保存</button>`:''}<button data-sv="all">${rs.length===1?'もう一度保存する':`保存済みも含めて${rs.length}枚を保存`}</button></div>`);
   el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=e=>{e.stopPropagation();closeSheet();ok(b.dataset.sv==='new'?nw:rs)});
  });
 }
@@ -1770,7 +1774,7 @@ function openView(rec,after,list){
  <div id="vgrp" hidden></div>
  <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood||s.tool||s.enh?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="tool">加工ツール</button><button data-a="enh">Enhance</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${(s.vibes||[]).length?'<button data-a="vib">ポーションを取り出す</button>':''}${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="brk">${rec.bad?'✓ 破綻':'破綻の印'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre>${recTok(s)}<h2>ネガティブプロンプト</h2><pre>${esc(s.negative)}</pre>${recTok(s,true)}${(s.chars||[]).length?`<h2>キャラクタープロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">キャラクター${i+1}</p><pre>${esc(c.prompt)}${c.uc?'\n\nネガティブプロンプト：'+esc(c.uc):''}</pre><p class="mute" style="margin:4px 0 0">${tagN(c.prompt)}タグ・約${tokEst(c.prompt).toLocaleString('ja-JP')} トークン</p>`).join('')}`:''}
- <p class="mute">${rec.ms?`生成時間 ${secT(rec.ms)}<br>`:''}${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.tool?`加工ツール（${esc(toolJp(s.tool))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
+ <p class="mute">${svTxt(rec)?`保存した日時 ${svTxt(rec)}<br>`:''}${rec.ms?`生成時間 ${secT(rec.ms)}<br>`:''}${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.tool?`加工ツール（${esc(toolJp(s.tool))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
  v.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
@@ -1869,15 +1873,17 @@ async function timeSheet(){
 $('#htime').onclick=timeSheet;
 
 /* ---------- history ---------- */
-let WANT=[],hisUrls=[],hfav=false,huns=false,hbad=0,hor=false,hsel=null,hList=[];
+let WANT=[],hisUrls=[],hfav=false,huns=false,hsvd=false,hbad=0,hor=false,hsel=null,hList=[];
 /* 履歴の分け方：''＝区切りなし／day＝日付／mac＝マクロ。hGs は見出しごとの画像、hList は今並んでいる画像（閉じた見出しの分は入れない） */
 let hgrp=LS.get('hgrp',''),hGs=[];const hShut={day:new Set,mac:new Set(LS.get('hshut',[]))};
 const hShutNow=()=>hShut[hgrp]||new Set;
 const dayKey=t=>{const d=new Date(t);return d.getFullYear()*1e4+(d.getMonth()+1)*100+d.getDate()};
-const hKey=r=>hgrp==='day'?String(dayKey(r.createdAt)):hgrp==='mac'?(r.mc||r.mr||{}).id||'-':'';
+/* 「保存した履歴」では、作った日時ではなく保存した日時で並べて区切る */
+const hT=r=>hsvd?svT(r):r.createdAt,hCmp=(a,b)=>hT(b)-hT(a)||b.createdAt-a.createdAt;
+const hKey=r=>hgrp==='day'?hT(r)?String(dayKey(hT(r))):'0':hgrp==='mac'?(r.mc||r.mr||{}).id||'-':'';
 function hName(g){
  const r=g.list[0];if(!r)return'';
- if(hgrp==='day'){const d=new Date(r.createdAt),n=new Date,y=new Date(n.getFullYear(),n.getMonth(),n.getDate()-1),k=+g.k;
+ if(hgrp==='day'){if(g.k==='0')return'保存日の記録なし';const d=new Date(hT(r)),n=new Date,y=new Date(n.getFullYear(),n.getMonth(),n.getDate()-1),k=+g.k;
   return(k===dayKey(n)?'今日　':k===dayKey(y)?'昨日　':'')+(d.getFullYear()===n.getFullYear()?'':d.getFullYear()+'年')+`${d.getMonth()+1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`}
  return g.k==='-'?'マクロ以外・記録なし':(MACROS.find(m=>m.id===g.k)||r.mc||r.mr).name||'名前なし';   // 名前を変えたマクロは、今の名前で出す
 }
@@ -1889,8 +1895,8 @@ function hHeads(){if(hgrp)for(const g of hGs){const h=hHeadEl(g.k);if(h)h.outerH
 function hShutSet(ks,on){const x=hShutNow();for(const k of ks){on?x.add(k):x.delete(k);if(on&&hsel)hGs.find(g=>g.k===k)?.list.forEach(r=>hsel.delete(r.id))}if(hgrp==='mac')LS.set('hshut',[...x])}
 /* 検索欄に「♥」「お気に入り」「破綻」と入れても、印で探せる（ほかの言葉と空白で並べてよい） */
 const hisHit=r=>{let qf=false,qb=false;const q=$('#hq').value.trim().toLowerCase().split(/\s+/).filter(w=>/^(♥|♡|❤️?|お気に入り)$/.test(w)?(qf=true,false):w==='破綻'?(qb=true,false):true).join(' ');
- const mk=hfav&&hbad===1&&hor?r.fav||r.bad:(!hfav||r.fav)&&(!hbad||(hbad===1)===!!r.bad);return mk&&(!qf||r.fav)&&(!qb||r.bad)&&(!huns||!r.saved)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))};
-const hisBtn=(r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" data-r="${esc(r.id)}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}${r.saved?'<span class="sv">✓ 保存済み</span>':''}${r.bad?'<span class="bdm">破綻</span>':''}</button>`};
+ const mk=hfav&&hbad===1&&hor?r.fav||r.bad:(!hfav||r.fav)&&(!hbad||(hbad===1)===!!r.bad);return mk&&(!qf||r.fav)&&(!qb||r.bad)&&(!huns||!r.saved)&&(!hsvd||r.saved)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))};
+const hisBtn=(r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" data-r="${esc(r.id)}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}${r.saved?'<span class="sv">✓ 保存済み</span>':''}${r.bad?'<span class="bdm">破綻</span>':''}${hsvd&&svT(r)?`<span class="svt">${new Date(svT(r)).getHours()}:${String(new Date(svT(r)).getMinutes()).padStart(2,'0')}</span>`:''}</button>`};
 const hisCount=()=>{const n=hGs.reduce((a,g)=>a+g.list.length,0);$('#hcount').textContent=n+'枚'+(n>hList.length?`（開いている分 ${hList.length}枚）`:'')+(hsel?`（選択 ${hsel.size}）`:'');if(hsel&&hgrp)for(const b of $('#hgrid').querySelectorAll('[data-gs]')){const g=hGs.find(g=>g.k===b.dataset.gs);if(g)b.textContent=g.list.every(r=>hsel.has(r.id))?'選択を外す':'まとめて選ぶ'}};
 /* 履歴を開いている間にできた画像を、その場で先頭に足す（消えた画像は外す）。指で触れている間は待ち、見ている場所は動かさない */
 let hisRun=Promise.resolve(),hisTouch=0,hisWait=[],hisT=0;
@@ -1907,7 +1913,7 @@ function hisApply(){
  for(const r of add.sort((a,b)=>a.createdAt-b.createdAt)){
   const k=hKey(r);let x=hGs.find(x=>x.k===k);
   if(!x){x={k,list:[]};let at=hgrp==='day'?hGs.findIndex(y=>+y.k<+k):0;if(at<0)at=hGs.length;const nx=hGs[at];hGs.splice(at,0,x);if(hgrp){x.list=[r];const h=nx&&hHeadEl(nx.k);h?h.insertAdjacentHTML('beforebegin',hHead(x)):g.insertAdjacentHTML('beforeend',hHead(x));x.list=[]}}
-  let i=x.list.findIndex(y=>y.createdAt<=r.createdAt);if(i<0)i=x.list.length;const nx=x.list[i];x.list.splice(i,0,r);if(hShutNow().has(k))continue;
+  let i=x.list.findIndex(y=>hCmp(r,y)<=0);if(i<0)i=x.list.length;const nx=x.list[i];x.list.splice(i,0,r);if(hShutNow().has(k))continue;
   const el=nx&&g.querySelector(`[data-r="${CSS.escape(nx.id)}"]`);
   if(el)el.insertAdjacentHTML('beforebegin',hisBtn(r,0));
   else{const pv=x.list[i-1],q=pv?g.querySelector(`[data-r="${CSS.escape(pv.id)}"]`):hgrp&&hHeadEl(k);q?q.insertAdjacentHTML('afterend',hisBtn(r,0)):g.insertAdjacentHTML('afterbegin',hisBtn(r,0))}
@@ -1925,9 +1931,9 @@ async function renderHis(){
  for(const r of all)for(const t of new Set(words(r.settings.prompt).map(normTag).filter(Boolean)))cnt.set(t,(cnt.get(t)||0)+1);
  const top=[...cnt].filter(x=>x[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,20);
  $('#htags').innerHTML=top.map(([t,n])=>`<button class="chip" data-t="${esc(t)}">${esc(t)} <span class="mute">${n}</span></button>`).join('');
- const G=new Map;for(const r of all.filter(hisHit).sort((a,b)=>b.createdAt-a.createdAt)){const k=hKey(r);G.has(k)?G.get(k).push(r):G.set(k,[r])}   // 見出しは、新しい画像があるものから順
+ const G=new Map;for(const r of all.filter(hisHit).sort(hCmp)){const k=hKey(r);G.has(k)?G.get(k).push(r):G.set(k,[r])}   // 見出しは、新しい画像があるものから順
  hGs=[...G].map(([k,list])=>({k,list}));hFlat();$('#hgrp').value=hgrp;document.documentElement.style.setProperty('--hh',document.querySelector('header').offsetHeight+'px');let n=0;const shut=hShutNow();
- $('#hgrid').innerHTML=hGs.map(g=>(hgrp?hHead(g):'')+(shut.has(g.k)?'':g.list.map(r=>hisBtn(r,n++)).join(''))).join('')||'<p class="mute" style="grid-column:1/-1">まだありません。</p>';
+ $('#hgrid').innerHTML=hGs.map(g=>(hgrp?hHead(g):'')+(shut.has(g.k)?'':g.list.map(r=>hisBtn(r,n++)).join(''))).join('')||`<p class="mute" style="grid-column:1/-1">${hsvd?'保存した画像はまだありません。':'まだありません。'}</p>`;
  hHeads();hisCount();
  $('#hbar').hidden=!hsel;$('#hsel').classList.toggle('on',!!hsel);
 }
@@ -1971,7 +1977,10 @@ $('#hwant').onclick=()=>{if(WANT.length)saveWant(WANT)};
 $('#hbad').onclick=()=>{hbad=(hbad+1)%3;hisChips();renderHistory()};
 $('#hor').onclick=()=>{hor=!hor;hisChips();renderHistory()};
 function hisChips(){$('#hfav').classList.toggle('on',hfav);const b=$('#hbad');b.classList.toggle('on',!!hbad);b.textContent=hbad===2?'破綻を除く':'破綻だけ';const o=$('#hor');o.hidden=!(hfav&&hbad===1);o.textContent=hor?'♥か破綻のどちらか':'♥と破綻の両方'}
-$('#huns').onclick=()=>{huns=!huns;$('#huns').classList.toggle('on',huns);renderHistory()};
+$('#huns').onclick=()=>{huns=!huns;if(huns)hSvd(false);$('#huns').classList.toggle('on',huns);renderHistory()};
+/* 保存した順の一覧。区切りなしのときは、保存した日で区切って見せる（元の分け方は変えない） */
+function hSvd(on){if(hsvd===on)return;hsvd=on;$('#hsvd').classList.toggle('on',on);hgrp=LS.get('hgrp','')||(on?'day':'');hShut.day.clear();if(hsel)hsel=new Set;if(on&&huns){huns=false;$('#huns').classList.remove('on')}}
+$('#hsvd').onclick=()=>{hSvd(!hsvd);renderHistory()};
 $('#hsv').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
  const rs=hList.filter(r=>hsel.has(r.id)),on=!rs.every(r=>r.saved);
@@ -3206,7 +3215,7 @@ function openShow(all,rec,back,src){
  <button id="shmenu" data-h="ui" aria-label="操作ボタンを出す・隠す">≡</button><button id="shsave" data-h="save">保存</button><div id="shok" role="status" hidden></div>`;
  s.hidden=false;s.style.background=SHS.bg;
  try{const f=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen({navigationUI:'hide'});f&&f.catch(()=>{})}catch(e){}
- shWake();shUi(true);if(rs){LS.set('shstop',null);if(rs.dir<0){SH.dir=-1;$('#show [data-h=dir]').textContent='順再生'}$('#show [data-h=top]').hidden=false;toast('中断したところから始めます')}shGo(SH.i,1,true);
+ shWake();shUi(true);if(rs){LS.set('shstop',0);if(rs.dir<0){SH.dir=-1;$('#show [data-h=dir]').textContent='順再生'}$('#show [data-h=top]').hidden=false;toast('中断したところから始めます')}shGo(SH.i,1,true);
 }
 /* 一旦中断：並びと今の画像を覚えて閉じる。次に開いたとき、そこから流す */
 function shStop(){
@@ -3382,7 +3391,7 @@ let hsK=new Set(LS.get('hsk',[])),hsE=LS.get('hse',{}),hsA=LS.get('hsa',{}),hsF=
 if(!HS.dev)HS.dev=nid();
 if(HS.on===false)for(const k of['hist','saved','form','vibe','gacha','seq'])HS.off[k]=1;delete HS.on;
 /* 共有するものの種類。HS.off に入っている種類は、この端末では送りも受け取りもしない */
-const SHC=[['hist','生成した画像・履歴・♥','枚数の上限はありません。通信量が多いので、最初はWi-Fiがおすすめです。画像を消しても、ほかの端末に届いた分は残ります。'],['saved','画像の「保存済み」の印'],['form','生成タブの内容','プロンプト、モデル、サイズ、キャラクタープロンプト、「画像から生成」の元画像など'],['vibe','ポーション・キャラクター参照','使用中のチェックも合わせます。'],['macro','マクロ'],['gacha','取り込んだガチャの中身'],['seq','順番ガチャの進み具合'],['preset','プリセット'],['lib','帳'],['names','キャラ名の登録'],['set','そのほかの設定','ネガティブの初期値、履歴の最大枚数、マクロを止める条件、スライドショーなど'],['token','NovelAIのトークン','入れると、ほかの端末で入力しなくて済みます。そのかわり、共有コードを知っている人はトークンも使えるようになります。']];
+const SHC=[['hist','生成した画像・履歴・♥・破綻の印','枚数の上限はありません。通信量が多いので、最初はWi-Fiがおすすめです。画像を消しても、ほかの端末に届いた分は残ります。'],['saved','画像の「保存済み」の印と保存した日時'],['form','生成タブの内容','プロンプト、モデル、サイズ、キャラクタープロンプト、「画像から生成」の元画像など'],['vibe','ポーション・キャラクター参照','使用中のチェックも合わせます。'],['macro','マクロ'],['gacha','取り込んだガチャの中身'],['seq','順番ガチャの進み具合'],['preset','プリセット'],['lib','帳'],['names','キャラ名の登録'],['set','そのほかの設定','ネガティブの初期値、履歴の最大枚数、マクロを止める条件、スライドショーなど'],['token','NovelAIのトークン','入れると、ほかの端末で入力しなくて済みます。そのかわり、共有コードを知っている人はトークンも使えるようになります。']];
 const shOn=c=>!HS.off[c],shCat=k=>({'m:':'macro','p:':'preset','l:':'lib','n:':'names','s:':'seq','g:':'gacha','v:':'vibe','i:':'form','f:':'form','d:':'','o:':{form:'form',von:'vibe',token:'token'}[k.slice(2)]||'set'})[k.slice(0,2)],shKey=k=>{if(k==='o:form')return false;const c=shCat(k);return c===''||shOn(c)};
 const hsSave=()=>{LS.set('hshare',HS);LS.set('hsk',[...hsK]);LS.set('hse',hsE);LS.set('hsa',hsA);LS.set('hsf',hsF);LS.set('hsv',hsV);LS.set('hsb',hsB)};
 const hsLive=()=>!!(SY&&SY.joined&&['hist','saved','form','vibe','gacha','seq'].some(shOn));
@@ -3407,7 +3416,7 @@ function pngMeta(u){
  for(let p=8;p+12<=u.length;){const n=v.getUint32(p),t=String.fromCharCode(...u.subarray(p+4,p+8));if(p+12+n>u.length)break;if(/^(tEXt|zTXt|iTXt)$/.test(t)&&n<2e5)out.push(u.slice(p,p+12+n));p+=12+n;if(t==='IEND')break}return out;
 }
 async function hsPack1(rec){
- const src=new Uint8Array(await rec.blob.arrayBuffer()),{blob,thumb,rx,saved,want,...m}=rec,meta=pngMeta(src).map(b64u);
+ const src=new Uint8Array(await rec.blob.arrayBuffer()),{blob,thumb,rx,saved,want,svAt,...m}=rec,meta=pngMeta(src).map(b64u);
  const bm=await createImageBitmap(rec.blob),c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bm,0,0);bm.close&&bm.close();
  // 透明な部分がある画像は、JPEGにすると透明が消えるので、そのまま送る
  let clear=false;{const d=x.getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4*7)if(d[i]<250){clear=true;break}}
@@ -3522,7 +3531,7 @@ async function hsSync(force){
   const R=new Map(),seen=new Set;let full=true;
   for(const d of HS.devs)if(d!==HS.dev&&ok()){
    const x=RI.get(d);if(!x){full=false;continue}if(H)for(const[id,[p,c]]of Object.entries(x.e||{})){seen.add(id);R.set(id,{p,c})}
-   if(shOn('saved'))for(const[id,[v,t]]of Object.entries(x.s||{}))if(t>((hsV[id]||[])[1]||0)){hsV[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.saved!==!!v)await patchRec(r,{saved:!!v,...(v?{want:false}:{})},true)}
+   if(shOn('saved'))for(const[id,[v,t]]of Object.entries(x.s||{}))if(t>((hsV[id]||[])[1]||0)){hsV[id]=[v,t];const r=all.find(y=>y.id===id);if(r)await patchRec(r,{saved:!!v,svAt:v?t:0,...(v?{want:false}:{})},true)}
    if(H)for(const[id,[v,t]]of Object.entries(x.b||{}))if(t>((hsB[id]||[])[1]||0)){hsB[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.bad!==!!v)await patchRec(r,{bad:!!v},true)}
    if(H)for(const[id,[v,t]]of Object.entries(x.f||{}))if(t>((hsF[id]||[])[1]||0)){hsF[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.fav!==!!v)await patchRec(r,{fav:!!v},true)}
    if(!busy)for(const[k,y]of Object.entries(x.a||{}))if(y.t>((hsA[k]||{}).t||0)&&ok()){
@@ -3541,7 +3550,7 @@ async function hsSync(force){
    const n=new DataView(b.buffer,b.byteOffset).getUint32(0);let o=4+n;
    for(const h of hsO(b.subarray(4,4+n))){const u=b.subarray(o,o+h.len);o+=h.len;if(!ids.has(h.m.id))continue;
     let rec;try{rec=await hsOpen1(h,u)}catch(e){hsK.add(h.m.id);continue}
-    await dbPut(rec);if(rec.ms>0)logPut(logOf(rec,rec.createdAt-rec.ms,false)).catch(()=>{});const f=hsF[rec.id];if(f&&!!f[0]!==!!rec.fav)await patchRec(rec,{fav:!!f[0]},true);if(hsB[rec.id]&&!!hsB[rec.id][0]!==!!rec.bad)await patchRec(rec,{bad:!!hsB[rec.id][0]},true);if(shOn('saved')&&(hsV[rec.id]||[])[0])await patchRec(rec,{saved:true},true);hsK.add(rec.id);hsShow(rec);got++}
+    await dbPut(rec);if(rec.ms>0)logPut(logOf(rec,rec.createdAt-rec.ms,false)).catch(()=>{});const f=hsF[rec.id];if(f&&!!f[0]!==!!rec.fav)await patchRec(rec,{fav:!!f[0]},true);if(hsB[rec.id]&&!!hsB[rec.id][0]!==!!rec.bad)await patchRec(rec,{bad:!!hsB[rec.id][0]},true);if(shOn('saved')&&(hsV[rec.id]||[])[0])await patchRec(rec,{saved:true,svAt:hsV[rec.id][1]},true);hsK.add(rec.id);hsShow(rec);got++}
    hsSave();
   }
   if(got)await prune();
@@ -3574,7 +3583,7 @@ const macVal=m=>{const{pos,seed,run,...x}=cleanM(m);return x};
 function syLocal(){
  const o={};for(const m of MACROS)o['m:'+m.id]=macVal(m);for(const[k,v]of Object.entries(getPresets()))o['p:'+k]=v;for(const x of LIB)o['l:'+x.id]=x;for(const x of NAMES)o['n:'+x.id]=x;
  for(const d of new Set([HS.dev,...HS.devs]))o['d:'+d]=1;
- for(const k of['mguard','defneg','max','btpl','show']){const v=LS.get(k,null);if(v!=null)o['o:'+k]=v}
+ for(const k of['mguard','defneg','max','btpl','show','shstop']){const v=LS.get(k,null);if(v!=null&&!(v.ids&&v.ids.length>5000))o['o:'+k]=v}
  {const f=LS.get('form',null);if(f){const{vibes,crefs,i2i,...x}=f;for(const k in x)if(x[k]!==undefined)o['f:'+k]=x[k]}const t=(LS.get('token','')||'').trim();if(t)o['o:token']=t}
  if(vOk){const all=[...VIBES,...CREFS];o['o:von']=[...new Set([...all.filter(v=>v.on).map(v=>v.id),...HS.onw.filter(id=>!all.some(v=>v.id===id))])].sort()}
  for(const id in HS.sp)if(MACROS.some(m=>m.id===id))o['s:'+id]=HS.sp[id];
@@ -3680,7 +3689,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v90';let updN='',updGo=false,updAt=0;
+const VER='v91';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
