@@ -164,6 +164,9 @@ let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;
 let idb=null;const mem={items:new Map,blobs:new Map,kv:new Map};
 /* NAI Studio は枠の名前（gs:番号、前の版から写すときは後ろに |old）で、どのガチャかを伝える。ガチャごとに保管場所を分ける */
 const GS=/^gs:([^|]+)(\|old)?$/.exec(window.name)||[];
+/* 回した結果や固定は localStorage に入るので、それもガチャごとに分ける（この枠の中だけ、名前の後ろに番号を付ける） */
+if(GS[1])try{const P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,k=x=>x+'@'+GS[1];
+ P.getItem=function(x){const v=g.call(this,k(x));return v===null&&GS[2]?g.call(this,x):v};P.setItem=function(x,v){st.call(this,k(x),v)};P.removeItem=function(x){rm.call(this,k(x))}}catch(e){}
 const dbOpen=n=>new Promise(res=>{try{const r=indexedDB.open(n,1);r.onupgradeneeded=()=>['items','blobs','kv'].forEach(n=>r.result.createObjectStore(n));r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
 async function openDB(){
  idb=await dbOpen(GS[1]?'nai-gacha-'+GS[1]:'nai-gacha');
@@ -2678,7 +2681,7 @@ window.GE_BOOT=(async()=>{
   for(const c of items){const m=c.name.match(/^(.*)_(?:sns|sign)(?:_\d+)?\.(?:jpe?g|png)$/i);if(!m)continue;
    for(const o of items)if(o!==c&&!o.ex&&base(o.name)===m[1].toLowerCase()){o.ex=c.added||c.date||Date.now();await save(o).catch(()=>{});k++}}
   if(k)setTimeout(()=>toast(`以前の書き出し${k}件を書き出し済みに登録しました`),1500)}
- scopes();$('#sort').value=cfg.sort;$('#cols').value=cfg.cols;render();await restoreHere();lock();startSync();
+ scopes();$('#sort').value=cfg.sort;$('#cols').value=cfg.cols;render();if(!window.GACHA_ENGINE)await restoreHere();lock();startSync();
  setTimeout(()=>{if(!SY.on)readAll(false)},6000);
  if(!idb)toast('この画面では保存できません。閉じると消えます');
 })();
@@ -2689,7 +2692,7 @@ window.GE_BOOT=(async()=>{
 window.GE=(()=>{
  const keep=()=>put('kv','cfg',cfg);
  const lab=()=>{if($('#lab').hidden||L.tab!=='gacha'||GR.id!=='mix'){L.tab='gacha';GR.id='mix';$('#lab').hidden=false;labRender()}};
- const ready=window.GE_BOOT.then(()=>{$('#app').hidden=true;$('#bar').hidden=true;lab()});
+ const ready=window.GE_BOOT.then(()=>{$('#app').hidden=true;$('#bar').hidden=true;lab();if(!btn())labRender()});
  closeLab=()=>{closeSheet();keep().catch(()=>{});lab();parent.postMessage('gacha-close',location.origin)};
  const btn=()=>$('#labBody [data-mroll="1"]');
  return{ready,
@@ -2704,7 +2707,8 @@ window.GE=(()=>{
    if(r===-1){cfg=JSON.parse(old);tdCache=null;return'読み取れませんでした。保管庫でもう一度コピーしてください'}
    tdData().mixNoCopy=1;cfg.geAt=Date.now();await keep();GR.id='mix';L.tab='gacha';$('#lab').hidden=false;labRender();return''},
   roll(){
-   if(!$('#sheet').hidden)closeSheet();lab();
+   if(!$('#sheet').hidden)closeSheet();lab();if(!btn())labRender();
+   if(!btn())throw Error('ガチャの画面を準備できませんでした。アプリを開き直して、もう一度「実行」を押してください');
    TMB.l=[];TMB.on=1;try{btn().click()}finally{TMB.on=0}
    return(TMB.l[0]||'').trim()},
   /* 使うガチャと、出せるタグの数 */

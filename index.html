@@ -2088,7 +2088,7 @@ const gaShow=(id,v)=>{const g=GAF.get(id);if(g&&g.w){if(v)g.w.show();g.f.classLi
 window.addEventListener('message',e=>{if(e.origin===location.origin&&e.data==='gacha-close')for(const[id,g]of GAF)if(g.f.contentWindow===e.source){gaShow(id,false);gaBack&&gaBack()}});
 let gaBack=null;
 /* マクロを消したら、取り込んだ中身も消す */
-function gaErase(id){gaDrop(id);try{indexedDB.deleteDatabase('nai-gacha-'+id);if(!mixM().some(m=>!m.gs))indexedDB.deleteDatabase('nai-gacha')}catch(e){}}
+function gaErase(id){gaDrop(id);try{for(const k of Object.keys(localStorage))if(k.endsWith('@'+id))localStorage.removeItem(k);indexedDB.deleteDatabase('nai-gacha-'+id);if(!mixM().some(m=>!m.gs))indexedDB.deleteDatabase('nai-gacha')}catch(e){}}
 const gaNew=()=>{let k='まとめガチャ',i=2;while(MACROS.some(x=>x.name===k))k='まとめガチャ'+i++;return k};
 /* 始める前に、まとめガチャが使えるか確かめる */
 async function gaReady(ms){
@@ -2122,7 +2122,8 @@ async function gaSheet(m){
   <p class="mute" style="margin:0">モデル・サイズ・ネガティブ・キャラクタープロンプトは「生成」タブの設定を使います。「生成」タブのプロンプトは消えません。</p>
   <div class="row"><button id="gaGo" class="pri" style="flex:1 1 60%;min-height:52px;font-size:16px">${RUN?'次に追加':'実行'}</button><button id="gaOk" style="min-height:52px">保存だけ</button></div>`:''}
   <details${mix?'':' open'}><summary class="mute">ほかのガチャを使う</summary>${pick('どのガチャを使う？','src',st.src,[['mix','保管庫のまとめガチャ'],['app','NAI Studioの工房のガチャ']])}</details></div>`);
-  const q=x=>el.querySelector(x),hold=()=>{if(q('[name=max]')){st.max=q('[name=max]').value;st.rep=!!q('[name=rep]').value}if(q('[name=gnm]').value!==nm)st.nm=q('[name=gnm]').value};
+  const q=x=>el.querySelector(x);q('[name=gnm]').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229)e.target.blur()};
+  const hold=()=>{if(q('[name=max]')){st.max=q('[name=max]').value;st.rep=!!q('[name=rep]').value}if(q('[name=gnm]').value!==nm)st.nm=q('[name=gnm]').value};
   el.querySelectorAll('[data-gid]').forEach(b=>b.onclick=()=>{if(b.dataset.gid===st.id)return;st.id=b.dataset.gid;st.max=st.rep=st.nm=null;st.ex=st.err='';st.box=false;if(st.id)LS.set('gaid',st.id);draw();prep()});
   q('[name=src]').onchange=e=>{st.src=e.target.value;st.max=st.rep=st.nm=null;st.ex='';LS.set('gasrc2',st.src);draw();prep()};
   el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{q('[name=max]').value=b.dataset.n});
@@ -2149,7 +2150,10 @@ async function gaSheet(m){
   if(q('#gaOk'))q('#gaOk').onclick=()=>{if(save())toast('保存しました')};
   if(q('#gaGo'))q('#gaGo').onclick=()=>{const n=save();if(n)startMacro(n)};
  };
- const prep=()=>{const id=cur(),x=MACROS.find(y=>y.id===id);if(st.src==='mix'&&!gaW(id))gaLoad(id,x?!x.gs:first).then(()=>{if(open()&&cur()===id){hold0();draw()}},e=>{if(open()&&cur()===id){st.err=e.message;draw()}})};
+ const prep=()=>{const id=cur(),x=MACROS.find(y=>y.id===id);if(st.src==='mix'&&!gaW(id))gaLoad(id,x?!x.gs:first).then(()=>{
+  const re=()=>{if(open()&&cur()===id){hold0();draw()}},i=$('#sheet [name=gnm]');
+  // 名前を入れている途中で画面を作り直すと入力が切れるので、入れ終わってから
+  if(open()&&i&&i===document.activeElement)i.addEventListener('blur',()=>setTimeout(re,0),{once:true});else re()},e=>{if(open()&&cur()===id){st.err=e.message;draw()}})};
  // 準備を待つ間に入れた名前を消さない
  const hold0=()=>{const i=$('#sheet [name=gnm]');if(i&&i.value!==i.defaultValue)st.nm=i.value};
  draw();prep();
