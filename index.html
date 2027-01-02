@@ -3097,7 +3097,7 @@ if(!HS.dev)HS.dev=nid();
 if(HS.on===false)for(const k of['hist','saved','form','vibe','gacha','seq'])HS.off[k]=1;delete HS.on;
 /* 共有するものの種類。HS.off に入っている種類は、この端末では送りも受け取りもしない */
 const SHC=[['hist','生成した画像・履歴・♥','枚数の上限はありません。通信量が多いので、最初はWi-Fiがおすすめです。画像を消しても、ほかの端末に届いた分は残ります。'],['saved','画像の「保存済み」の印'],['form','生成タブの内容','プロンプト、モデル、サイズ、キャラクタープロンプト、「画像から生成」の元画像など'],['vibe','ポーション・キャラクター参照','使用中のチェックも合わせます。'],['macro','マクロ'],['gacha','取り込んだガチャの中身'],['seq','順番ガチャの進み具合'],['preset','プリセット'],['lib','帳'],['names','キャラ名の登録'],['set','そのほかの設定','ネガティブの初期値、履歴の最大枚数、マクロを止める条件、スライドショーなど'],['token','NovelAIのトークン','入れると、ほかの端末で入力しなくて済みます。そのかわり、共有コードを知っている人はトークンも使えるようになります。']];
-const shOn=c=>!HS.off[c],shCat=k=>({'m:':'macro','p:':'preset','l:':'lib','n:':'names','s:':'seq','g:':'gacha','v:':'vibe','i:':'form','d:':'','o:':{form:'form',von:'vibe',token:'token'}[k.slice(2)]||'set'})[k.slice(0,2)],shKey=k=>{const c=shCat(k);return c===''||shOn(c)};
+const shOn=c=>!HS.off[c],shCat=k=>({'m:':'macro','p:':'preset','l:':'lib','n:':'names','s:':'seq','g:':'gacha','v:':'vibe','i:':'form','f:':'form','d:':'','o:':{form:'form',von:'vibe',token:'token'}[k.slice(2)]||'set'})[k.slice(0,2)],shKey=k=>{if(k==='o:form')return false;const c=shCat(k);return c===''||shOn(c)};
 const hsSave=()=>{LS.set('hshare',HS);LS.set('hsk',[...hsK]);LS.set('hse',hsE);LS.set('hsa',hsA);LS.set('hsf',hsF);LS.set('hsv',hsV)};
 const hsLive=()=>!!(SY&&SY.joined&&['hist','saved','form','vibe','gacha','seq'].some(shOn));
 function hsSoon(ms=6000){if(!hsLive())return;clearTimeout(hsT);hsT=setTimeout(()=>hsSync().catch(()=>{}),ms)}
@@ -3277,7 +3277,7 @@ $('#hsL').onchange=e=>{
  // 入れ直したときは「はじめて」と同じに扱い、外している間に消したものを、ほかの端末から消さない
  if(on){delete HS.off[k];HS.re[k]=HS.ra[k]=1}else{HS.off[k]=1;if(SY&&SY.meta)for(const x in SY.meta)if(shCat(x)===k)delete SY.meta[x]}
  hsErr='';hsWait=0;hsSave();if(SY)sySave();hsDraw();if(SY)sySoon(300)};
-setInterval(()=>{if(document.hidden||!SY)return;sySoon(0)},60000);   // そろえ終わると、続けて画像も確かめる
+setInterval(()=>{if(document.hidden||!SY)return;sySoon(0)},20000);   // そろえ終わると、続けて画像も確かめる
 let SY=LS.get('sync',null),syBusy=false,syT=0,syErr='';
 const sySave=()=>rawSet('sync',SY),rawSet=LS.set;
 LS.set=(k,v)=>{rawSet(k,v);if(SYK.has(k))sySoon()};
@@ -3288,7 +3288,7 @@ function syLocal(){
  const o={};for(const m of MACROS)o['m:'+m.id]=macVal(m);for(const[k,v]of Object.entries(getPresets()))o['p:'+k]=v;for(const x of LIB)o['l:'+x.id]=x;for(const x of NAMES)o['n:'+x.id]=x;
  for(const d of new Set([HS.dev,...HS.devs]))o['d:'+d]=1;
  for(const k of['mguard','defneg','max','btpl','show']){const v=LS.get(k,null);if(v!=null)o['o:'+k]=v}
- {const f=LS.get('form',null);if(f){const{vibes,crefs,i2i,...x}=f;o['o:form']=x}const t=(LS.get('token','')||'').trim();if(t)o['o:token']=t}
+ {const f=LS.get('form',null);if(f){const{vibes,crefs,i2i,...x}=f;for(const k in x)if(x[k]!==undefined)o['f:'+k]=x[k]}const t=(LS.get('token','')||'').trim();if(t)o['o:token']=t}
  if(vOk){const all=[...VIBES,...CREFS];o['o:von']=[...new Set([...all.filter(v=>v.on).map(v=>v.id),...HS.onw.filter(id=>!all.some(v=>v.id===id))])].sort()}
  for(const id in HS.sp)if(MACROS.some(m=>m.id===id))o['s:'+id]=HS.sp[id];
  for(const k in o)if(!shKey(k))delete o[k];
@@ -3315,7 +3315,7 @@ async function syncNow(force){
  try{
   const first=!SY.joined,M=SY.meta||(SY.meta={}),now=Date.now(),loc=syLocal(),fresh=new Set;
   for(const k in loc){const h=syHash(JSON.stringify(loc[k])),m=M[k];if(!m){M[k]={h,t:first?0:now};fresh.add(k)}else if(m.d||m.h!==h)M[k]={h,t:now}}
-  for(const k in M)if(!(k in loc)&&!M[k].d&&!k.startsWith('o:')&&shKey(k))M[k]={d:1,t:now};
+  for(const k in M)if(!(k in loc)&&!M[k].d&&!/^[of]:/.test(k)&&shKey(k))M[k]={d:1,t:now};
   const url=await syUrl(),key=await syKey(),raw=await(await syFetch(url,{cache:'no-store'})).text();let R={};
   if(raw)try{const b=unb64(raw);R=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},key,b.subarray(12)))).items||{}}catch(e){throw new Error('預けてある設定を読めませんでした。共有コードを確かめてください')}
   if(SY===null)return false;
@@ -3323,7 +3323,7 @@ async function syncNow(force){
   const defer=busy||!force&&syHold();
   if(first){const same=new Set(Object.entries(R).filter(([k,x])=>k.startsWith('l:')&&x.v).map(([,x])=>x.v.kind+'|'+x.v.text));for(const x of LIB)if(!R['l:'+x.id]&&same.has(x.kind+'|'+x.text)){delete loc['l:'+x.id];delete M['l:'+x.id]}}
   // はじめて共有するものが、すでに預けてあれば、預けてあるほうに合わせる
-  for(const k of fresh)if(R[k]&&(/^[os]:/.test(k)||HS.re[shCat(k)]))M[k].t=0;
+  for(const k of fresh)if(R[k]&&(/^[osf]:/.test(k)||HS.re[shCat(k)]))M[k].t=0;
   const got=[],wait=new Set,skip=Object.keys(R).filter(k=>!shKey(k));let push=false;   // wait：あとで当てはめるもの
   for(const k in R){if(!shKey(k))continue;const x=R[k],m=M[k];if(!m||x.t>m.t||x.t===m.t&&!x.d&&!m.d&&syHash(JSON.stringify(x.v))!==m.h){if(defer&&!k.startsWith('d:')){wait.add(k);continue}if(x.d)delete loc[k];else loc[k]=x.v;M[k]=x.d?{d:1,t:x.t}:{h:'',t:x.t};got.push(k)}else if(m.t>x.t)push=true}
   for(const k in M){if(!(k in R))push=true;if(M[k].d&&!wait.has(k)&&now-M[k].t>180*864e5){delete M[k];delete R[k]}}
@@ -3336,7 +3336,7 @@ async function syncNow(force){
    const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify({v:1,items})))),b=new Uint8Array(12+c.length);b.set(iv);b.set(c,12);
    await syFetch(url,{method:'PUT',headers:{'Content-Type':'text/plain'},body:b64u(b)});
   }
-  if(!wait.size)HS.re={};hsSave();SY.joined=true;SY.at=Date.now();syErr='';sySave();hsSoon(300);return got.length;
+  if(!wait.size)HS.re={};hsSave();SY.joined=true;SY.at=Date.now();syErr='';sySave();if(force||got.length||HS.dirty||Date.now()-(HS.at||0)>50000)hsSoon(300);return got.length;
  }catch(e){syErr=e.message||'そろえられませんでした';if(SY)sySave();throw e}
  finally{syBusy=false;syDraw()}
 }
@@ -3348,10 +3348,11 @@ function syApply(o){
  LIB=keep(LIB,of('l:').map(([id,v])=>({...v,id})));NAMES=keep(NAMES,of('n:').map(([id,v])=>({...v,id})));
  rawSet('macros',MACROS);rawSet('lib',LIB);rawSet('names',NAMES);
  const P=Object.fromEntries(of('p:')),cur=getPresets();rawSet('presets',Object.fromEntries([...Object.keys(cur).filter(k=>k in P),...Object.keys(P).filter(k=>!(k in cur))].map(k=>[k,P[k]])));
- for(const[k,v]of of('o:'))if(!['form','von','token'].includes(k))rawSet(k,v);
+ for(const[k,v]of of('o:'))if(!['von','token'].includes(k))rawSet(k,v);
  if(shOn('seq')){const n=Object.fromEntries(of('s:'));for(const id in n)if(posStr(n[id])!==posStr(HS.sp[id]))HS.spw[id]=1;HS.sp=n}
  if(vOk&&o['o:von']&&shOn('vibe')){const w=new Set(o['o:von']),all=[...VIBES,...CREFS];for(const v of all)if(!!v.on!==w.has(v.id)){v.on=w.has(v.id);vPut(v).catch(()=>{})}HS.onw=[...w].filter(id=>!all.some(v=>v.id===id));drawVibes();drawCrefs()}
- {const f=o['o:form'],c=LS.get('form',null);if(f&&shOn('form')){const{vibes,crefs,i2i,...x}=c||{};if(JSON.stringify(x)!==JSON.stringify(f)){clearTimeout(saveT);apply(f);rawSet('form',{...f,vibes,crefs,i2i});toast('生成タブを、ほかの端末の内容に合わせました')}}}
+ // 生成タブは項目ごと（f:）に合わせる。2台で別々の項目を変えても、両方残る
+ {const f=Object.fromEntries(of('f:')),c=LS.get('form',null)||{};if(shOn('form')&&Object.keys(f).length){const{vibes,crefs,i2i,...x}=c;if(Object.keys(f).some(k=>JSON.stringify(x[k])!==JSON.stringify(f[k]))){clearTimeout(saveT);const n={...x,...f};apply(n);rawSet('form',{...n,vibes,crefs,i2i});toast('生成タブを、ほかの端末の内容に合わせました')}}}
  {const t=o['o:token'];if(t&&shOn('token')&&t!==LS.get('token','')){rawSet('token',t);$('#token').value=t;loadAnlas().catch(()=>{})}}
  HS.devs=of('d:').map(x=>x[0]);hsSave();
  drawPresets();drawM();drawN();if(!$('#p-lab').hidden)renderLab();const d=LS.get('defneg',null);if(d!=null)$('#defneg').value=d;$('#max').value=LS.get('max',0)||'';$('#btpl').value=LS.get('btpl','');if(!SH)SHS={...SHDEF,...LS.get('show',{})};
@@ -3392,7 +3393,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v82';let updN='',updGo=false,updAt=0;
+const VER='v83';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
