@@ -505,19 +505,20 @@ async function extractImages(buf){
  return out;
 }
 /* 生成時間：最後に成功した1回の、送ってから画像を受け取り終わるまで（ミリ秒）。やり直しの待ち時間は入れない */
-let genMs=0,genT=null,genLogged=null;
-const genGo=()=>({at:Date.now(),hid:document.hidden,n:hidN});
+let genMs=0,genAt=0,genT=null,genLogged=null;
+// genAt：いま待っている1枚を送った時刻（待っていないときは0）
+const genGo=()=>({at:genAt=Date.now(),hid:document.hidden,n:hidN});
 const genEnd=g=>{genMs=Date.now()-g.at;genT={at:g.at,hid:g.hid||document.hidden||hidN!==g.n}};
 const secT=ms=>{const s=ms/1000;return s<59.95?s.toFixed(1)+'秒':`${Math.floor(Math.round(s)/60)}分${Math.round(s)%60}秒`};
 async function requestImage(s,seed,extra,token,signal){
  const body=JSON.stringify(buildBody(s,seed,extra));
- for(let t=0;;t++){
+ try{for(let t=0;;t++){
   const t0=genGo(),r=await fetch(apiUrl('image','/ai/generate-image'),{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body,signal});
-  if(r.status===429&&t<3){await sleep(3000*(t+1));continue}
+  if(r.status===429&&t<3){genAt=0;await sleep(3000*(t+1));continue}
   if(!r.ok)throw new ApiError(r.status,await r.text().catch(()=>''));
   const buf=await r.arrayBuffer();genEnd(t0);
   return extractImages(buf);
- }
+ }}finally{genAt=0}
 }
 function explain(e){
  if(e.name==='AbortError')return '停止しました';
@@ -2322,7 +2323,7 @@ async function runChain(list,fresh,single){
   info.set(c,{m,q,b0:c.done});
  }
  const size=c=>c.n-info.get(c).b0;
- const R=RUN={list,info,cur:null,gen:false,saved:!single,
+ const R=RUN={list,info,cur:null,gen:false,ms:0,sum:0,cnt:0,saved:!single,
   save(){if(R.saved){CHAIN=R.list;saveChain()}},
   left:()=>Math.min(INF,R.list.reduce((a,c)=>a+c.n-c.done,0)),
   add(c,m,q){info.set(c,{m,q,b0:0});R.list.push(c);R.saved=true;R.save();drawRun()},
@@ -2339,16 +2340,19 @@ async function runChain(list,fresh,single){
    return{s:{...q.s,...mApply(m,q.base,q.s.chars,p)},extra:extraOf(q.s),label:m.ga==='mix'?'':p.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
   }};
  if(fresh)[...$('#mres').children].forEach(dropCard);
+ const tick=setInterval(()=>{const x=$('#mNow');if(x)x.textContent=runNow()},500);
  try{
   await runJobs(src,$('#mres'),stFn($('#mst')),true,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,onStart:()=>{
    if(single&&list[0].from===0&&info.get(list[0]).m.mode!=='rand')info.get(list[0]).m.pos=0;R.save();saveM();drawM();drawRun()},onDone:()=>{
-   const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
- }finally{RUN=null;if(R.saved&&!chainLeft().length){CHAIN=null;saveChain()}drawRun();drawM()}
+   const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;R.ms=genMs;R.sum+=genMs;R.cnt++;if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
+ }finally{clearInterval(tick);RUN=null;if(R.saved&&!chainLeft().length){CHAIN=null;saveChain()}drawRun();drawM()}
 }
+/* 1枚の生成にかかった時間。送ってから画像が届くまでで、次の1枚までの待ち時間は入れない */
+const runNow=()=>genAt?`今の1枚：${Math.floor((Date.now()-genAt)/1000)}秒経過`:'今の1枚：準備中';
 function drawRun(){
  const e=$('#mrun'),R=RUN;e.hidden=!R;if(!R){e.innerHTML='';return}
  const k=R.list.indexOf(R.cur),nx=R.list.slice(k+1).filter(c=>c.n>c.done),c=R.cur,nm=c=>esc(R.info.get(c).m.name);
- e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
+ e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div><div>1枚の生成時間：${R.cnt?`直前 <b>${secT(R.ms)}</b>　<span class="mute">平均 ${secT(R.sum/R.cnt)}</span>`:'<span class="mute">1枚できると出ます</span>'}<br><span class="mute" id="mNow">${runNow()}</span></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
 }
 $('#mrun').onclick=e=>{const b=e.target.closest('button');if(!b||!RUN)return;if(b.id==='mNext'){RUN.next();toast('次のマクロに移ります')}else RUN.drop(RUN.list[+b.dataset.rm])};
 /* ---------- 項目の説明（「？」） ---------- */
