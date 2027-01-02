@@ -250,10 +250,12 @@ button.done{color:var(--good);border-color:var(--good)}
  <h2 style="margin-top:0">マクロ</h2>
  <p class="mute" style="margin:0">同じ絵のまま、表情やポーズなどだけを変えて、自動で何枚も作る機能です。</p>
  <div class="row"><button id="mTpl" class="pri">おすすめから作る</button><button id="mNew">自分で作る</button><button id="mChain">複数のマクロを順番に実行</button></div>
+ <details id="gbox"><summary id="gsum"></summary><div id="gin"></div></details>
  <div id="medit" class="lib" hidden></div>
  <div id="mlist" class="col"></div>
  <div id="mrun" class="lib" hidden></div>
  <div class="row"><button id="mstop" class="bad" hidden>停止</button></div>
+ <p class="hisw" style="color:var(--bad)" hidden></p>
  <div id="mst" class="st mute" role="status"></div>
  <div id="mres" class="res"></div>
  <details id="abBox"><summary>少しだけ変えて見比べる（A/B）</summary><div class="col">
@@ -1464,7 +1466,7 @@ function notify(r){
  Promise.resolve().then(()=>{const b=lastSt.split('\n').slice(0,2).join('\n').slice(0,140);return ntShow(r==='ok'?'生成が終わりました':'生成が止まりました',r!=='ok'||/できました/.test(b)?b:'')}).catch(()=>{});
 }
 /* r：終わり方。'ok'／'err'／''（自分で止めたときは鳴らさない） */
-function setBusy(b,r='ok',many=false){busy=b;bgRun(b);if(b)gbMsg=lastSt='';else{try{chime(r,many)}catch(e){}notify(r)}for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b&&!RUN)}
+function setBusy(b,r='ok',many=false){busy=b;bgRun(b);if(b)gbMsg=lastSt='';else{try{chime(r,many)}catch(e){}notify(r)}for(const id of['#gen','#bRun','#qRun','#qRestart','#mChain'])$(id).disabled=b;for(const id of['#stop','#bstop','#mstop'])$(id).hidden=!b;const vs=$('#vstop');if(vs)vs.hidden=!b;document.querySelectorAll('[data-m=run]').forEach(x=>x.disabled=b&&!RUN);document.querySelectorAll('[data-m=first]').forEach(x=>x.disabled=b)}
 /* 下に固定した生成ボタンの上の1行：作っている間と終わった直後は進み具合、ふだんは消費の目安 */
 let gbMsg='';
 function drawGb(err){const g=$('#gbs');g.textContent=gbMsg||$('#cost').textContent;g.classList.toggle('err',!!err)}
@@ -1549,20 +1551,20 @@ async function withRetry(f,waits,signal,say){
  }
 }
 /* マクロの自動停止：次の1枚に、Opus残量かAnlasが足りなければ理由を返す。
-   始めた時点でOpus残量がなかったときだけ、（確認画面で見た）Anlasでの生成を続ける */
+   確認画面なしで始まるので、Anlasで続けるのは opus が go のときだけ */
 const anlasSplit=()=>{const x=SUB&&SUB.trainingStepsLeft||{},f=v=>(+v||0).toLocaleString('ja-JP');return `サブスク ${f(x.fixedTrainingStepsLeft)}・購入 ${f(x.purchasedTrainingSteps)}`};
 const anlasNow=()=>{const x=SUB&&SUB.trainingStepsLeft||{};return(+x.fixedTrainingStepsLeft||0)+(+x.purchasedTrainingSteps||0)};
 const hasUsage=()=>!!(SUB&&SUB.usage&&SUB.usage.percent!=null);
 /* マクロを止める条件。opus：Opus残量がなくなったとき（stop＝止める／go＝Anlasで続ける）、min：残しておくAnlas */
 const gOpt=()=>({opus:'stop',min:0,...LS.get('mguard',{})});
-const guardNew=()=>({...gOpt(),paid:gOpt().opus==='go'||hasUsage()&&opusHave()<=0,at:-99,spent:0,last:0});
+const guardNew=()=>({...gOpt(),paid:gOpt().opus==='go',at:-99,spent:0,last:0});
 async function guardStop(s,i,g){
  let c=costOf(s);const bar=opusNow(s)!==null,need=()=>c.per+c.once;
  if(!bar&&!need()&&SUB)return '';   // どちらも使わない設定
  g.spent+=g.last;g.last=0;
  if(i-g.at>=5||!SUB||bar&&hasUsage()&&opusHave()<=3||need()&&anlasNow()-g.spent-g.min<need()*8)try{await loadAnlas();g.at=i;g.spent=0}catch(e){}
  if(!SUB)return '';
- if(bar&&SUB.tier>=3&&hasUsage()&&opusHave()<=0&&!g.paid)return 'Opus残量がなくなったため、止めました。';
+ if(bar&&SUB.tier>=3&&hasUsage()&&opusHave()<=0&&!g.paid)return 'Opus残量がないため、止めました。Anlasで続けたいときは、上の「自動で止める条件」で変えられます。';
  c=costOf(s);const a=anlasNow()-g.spent;
  if(need()&&need()<=a&&a-need()<g.min)return `Anlasを${g.min.toLocaleString('ja-JP')}残すため、止めました（次の1枚に約${need()}、残り約${a.toLocaleString('ja-JP')}）。`;
  if(need()>a)return `Anlasが足りなくなるため、止めました（次の1枚に約${need()}、残り${Math.max(0,a).toLocaleString('ja-JP')}）。`;
@@ -2031,9 +2033,13 @@ function mApply(m,base,chars,picks){
 }
 const MODES=[['combo','すべての組み合わせを作る'],['zip','上から1行ずつセットで使う'],['rand','毎回ランダムに選ぶ']];
 const MODEH={combo:'例：表情3個 × ポーズ2個 なら、6枚できます。',zip:'例：1枚目は各リストの1行目どうし、2枚目は2行目どうしを使います。',rand:'例：1枚ごとに、各リストからくじ引きで1つずつ選びます。枚数は下の「詳しい設定」で決められます。'};
+/* 確認画面の代わりに、消費の目安と注意を一覧に出しておく */
+function mInfo(m){let q;try{q=mPrep(m)}catch(e){return''}if(q.err)return`<span style="color:var(--bad)">${esc(q.err)}</span>`;
+ const t=q.total,n=Math.min(mLim(m),t-(q.mid?m.pos:0),INF);return costN(q.s,n)+q.warn.map(w=>`<br><span style="color:var(--bad)">${w}</span>`).join('')}
 function drawM(){
+ drawGuard();
  $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
-  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button><button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
+  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
  $('#mChain').hidden=MACROS.length<2&&!chainLeft().length;
 }
 /* おすすめ：[名前, 説明, リスト, 選び方, 同じシード, 上限] */
@@ -2087,7 +2093,7 @@ function drawMed(){
  <label>このマクロ専用のプロンプト（空欄なら「生成」タブのものを使う）<textarea name="prompt" placeholder="1girl, 【表情】, 【ポーズ】, night">${esc(m.prompt)}</textarea></label>
  <p class="mute" style="margin:0">候補は、ふつうはプロンプトの最後に入ります。途中に入れたいときは、プロンプトの中の入れたい場所に【表情】のように書きます。</p></div></details>
  ${field('マクロの名前（空欄なら自動で付けます）','name',m.name)}
- <div class="row"><button data-e="run" class="pri">保存して実行へ</button><button data-e="ok">保存だけ</button><button data-e="no">やめる</button></div>`;
+ <div class="row"><button data-e="run" class="pri">保存して実行</button><button data-e="ok">保存だけ</button><button data-e="no">やめる</button></div>`;
  drawMprev();
 }
 function openMed(m,tpl){
@@ -2114,12 +2120,12 @@ $('#medit').onclick=e=>{
  // 並びが変わったら、途中の番号は意味がなくなるので最初に戻す
  if(old)m.pos=mSig(old)===mSig(m)?old.pos:0;
  if(old)MACROS[MACROS.indexOf(old)]=m;else MACROS.unshift(m);
- saveM();MED=null;drawMed();drawM();toast('保存しました');if(a==='run')askMacro(m);
+ saveM();MED=null;drawMed();drawM();toast('保存しました');if(a==='run')startMacro(m);
 };
 $('#mlist').onclick=e=>{
  const b=e.target.closest('[data-m]'),m=b&&MACROS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!m)return;
  const a=b.dataset.m;
- if(a==='run')askMacro(m);else if(a!=='copy'&&RUN&&RUN.list.some(c=>c.id===m.id))toast('実行中か順番待ちのマクロです。終わってから操作してください');
+ if(a==='run'||a==='first')startMacro(m,a==='first');else if(a!=='copy'&&RUN&&RUN.list.some(c=>c.id===m.id))toast('実行中か順番待ちのマクロです。終わってから操作してください');
  else if(a==='edit')openMed(m);
  else if(a==='copy'){MACROS.splice(MACROS.indexOf(m)+1,0,{...JSON.parse(JSON.stringify(m)),id:nid(),name:m.name+' のコピー',pos:0});saveM();drawM()}
  else if(a==='del'&&confirm('マクロ「'+m.name+'」を削除しますか？')){if(MED&&MED.id===m.id){MED=null;drawMed()}MACROS=MACROS.filter(x=>x!==m);saveM();drawM()}
@@ -2134,20 +2140,22 @@ function mPrep(m){
  if(w*h>1048576||st>28)warn.push('サイズかステップ数が大きいため、OpusでもAnlasを使います。');
  if((s.vibes||[]).length||(s.crefs||[]).length)warn.push('ポーションやキャラクター参照を使うため、Anlasがかかることがあります。');
  if(s.i2i)warn.push('「画像から生成」がオンです。1枚ごとにAnlasを使います。');
- if(/diffusion-[5-9]/.test(s.model))warn.push(hasUsage()&&opusHave()<=0?'Opus残量がないため、Anlasを使います。':'V5はOpus残量を使います。');
+ if(/diffusion-[5-9]/.test(s.model))warn.push(hasUsage()&&opusHave()<=0?(gOpt().opus==='go'?'Opus残量がないため、Anlasを使います。':'Opus残量がありません。今の「自動で止める条件」では始まりません。'):'V5はOpus残量を使います。');
  return{s,base,total,mid,warn};
 }
-const guardHtml=()=>{const o=gOpt();return `<div class="lib" id="gdb"><b>自動で止める条件</b>${LS.get('mguard',null)?'<p class="mute" style="margin:0">前回の条件を引き継いでいます。</p>':''}<label>Opus残量がなくなったら<select data-g="opus"><option value="stop"${o.opus==='stop'?' selected':''}>止める</option><option value="go"${o.opus==='go'?' selected':''}>Anlasを使って続ける</option></select></label>
+const guardHtml=()=>{const o=gOpt();return `<div class="col" id="gdb"><label>Opus残量がなくなったら<select data-g="opus"><option value="stop"${o.opus==='stop'?' selected':''}>止める</option><option value="go"${o.opus==='go'?' selected':''}>Anlasを使って続ける</option></select></label>
  <label>残しておくAnlas（これより減る前に止める）<input data-g="min" type="number" inputmode="numeric" min="0" step="1" value="${o.min||''}" placeholder="0（なくなるまで使う）"></label>
  <p class="mute" style="margin:0">${SUB?`今のAnlas：${anlasNow().toLocaleString('ja-JP')}（${anlasSplit()}）${hasUsage()?`・Opus残量：${Math.round(opusHave())}%`:''}`:'今は残量を確認できていません。確認できないままだと、自動では止まりません。'}</p></div>`};
-/* 入れた条件は、次のマクロにも使う */
+/* 止める条件は、マクロの画面に出しておく。入力中は書き直さない */
+const gSum=()=>{const o=gOpt();$('#gsum').textContent=`自動で止める条件：Opus残量がなくなったら${o.opus==='go'?'Anlasで続ける':'止める'}${o.min?`・Anlasを${o.min.toLocaleString('ja-JP')}残す`:''}`};
+function drawGuard(){gSum();const e=$('#gin');if(!e.contains(document.activeElement))e.innerHTML=guardHtml()}
+/* 入れた条件は、どのマクロにも使う */
 function guardSave(){
  const b=$('#gdb');if(!b)return;const o=gOpt();o.opus=b.querySelector('[data-g=opus]').value;o.min=Math.max(0,Math.floor(+b.querySelector('[data-g=min]').value||0));
  if(JSON.stringify(o)!==JSON.stringify(gOpt())||!LS.get('mguard',null))LS.set('mguard',o);
+ gSum();
 }
 for(const n of['input','change'])document.addEventListener(n,e=>{if(e.target.dataset&&e.target.dataset.g&&e.target.closest('#gdb'))guardSave()});
-// 始めるときにも、画面に出ている条件をそのまま残す
-document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#sheet [data-go],#cgo,#cres'))guardSave()},true);
 /* 履歴の最大枚数を超えると古い画像が消えるので、始める前に知らせる */
 async function hisWarn(el,n){
  const p=el.querySelector('.hisw');if(!p)return;const q=p._q=(p._q||0)+1;let t='';
@@ -2157,26 +2165,18 @@ async function hisWarn(el,n){
 }
 const costN=(s,n)=>n>=INF?'1枚あたりの'+costText(s,1):costText(s,n);
 const HISW='<p class="hisw" style="color:var(--bad)" hidden></p>';
-function askMacro(m){
- if(busy&&!RUN)return;
- const add=!!RUN,q=mPrep(m);if(q.err)return toast(q.err);const{s,base,total,warn}=q;
+/* 「実行」を押したら、確認画面を出さずにすぐ始める。実行中なら後ろに足す */
+let mTap=0;
+function startMacro(m,first){
+ if(busy&&!RUN||Date.now()-mTap<1200)return;   // 2度押しで同じマクロが並ぶのを防ぐ
+ const add=!!RUN,q=mPrep(m);if(q.err)return toast(q.err);mTap=Date.now();const{total}=q;
  // 同じマクロが先に並んでいるときは、その続きから
- const last=add&&[...RUN.list].reverse().find(c=>c.id===m.id),pos=m.mode==='rand'?0:last?last.from+last.n:m.pos,from=pos>0&&pos<total?pos:0,mid=from>0;
- const n=f=>Math.min(mLim(m),total-f,INF),ex=mApply(m,base,s.chars,mPicks(m,from)),endless=n(from)>=INF;
- const el=sheet(`<h2 style="margin-top:0">${esc(m.name)}</h2>${add?'<p>今のマクロが終わったら、続けて実行します。設定は、追加したときのものを使います。</p>':''}<p><b>${endless?'止めるまで生成を続けます':`${nText(n(from))}を生成します`}</b>${m.mode==='rand'||endless?'':`（全${total.toLocaleString('ja-JP')}枚のうち ${from+1}〜${from+n(from)}枚目）`}</p>
- <p class="mute">1枚目の例：</p><pre>${esc(ex.prompt)}${ex.chars.map((c,i)=>c.on&&c.prompt.trim()?`\n\n［${i+1}人目］${esc(c.prompt)}`:'').join('')}</pre>
- <p class="mute">${esc(mdlName(s.model))}・${s.w}×${s.h}・${s.steps}ステップ・${m.wait}秒間隔。終わるまでこの画面を開いたままにしてください。</p>
- <p class="mute">${costN(s,n(from))}</p>
- ${warn.map(t=>`<p style="color:var(--bad)">${t}</p>`).join('')}
- ${HISW}${add?'<p class="mute">「自動で止める条件」は、今の実行のものをそのまま使います。</p>':guardHtml()}
- <div class="row"><button class="pri" data-go="${from}">${add?(mid?'続きから追加':'次に追加'):mid?'続きから始める':'始める'}</button>${mid?`<button data-go="0">${add?'最初から追加':'最初から'}</button>`:''}</div>`);
- hisWarn(el,add?Math.min(INF,RUN.left()+n(from)):n(from));
- el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{
-  const f=+b.dataset.go,c={id:m.id,sig:mSig(m),from:f,n:n(f),done:0};
-  if(!add){closeSheet();return runChain([c],true,true)}
-  if(!RUN){closeSheet();return toast('先に終わったため、追加できませんでした。もう一度「実行」を押してください')}
-  if(!RUN.saved&&chainLeft().length&&!confirm('前回の「複数のマクロを順番に実行」の残りは消えます。追加しますか？'))return;
-  RUN.add(c,m,q);closeSheet();toast(`「${m.name}」を次に追加しました`)});
+ const last=add&&[...RUN.list].reverse().find(c=>c.id===m.id),pos=first||m.mode==='rand'?0:last?last.from+last.n:m.pos,from=pos>0&&pos<total?pos:0;
+ const n=Math.min(mLim(m),total-from,INF),c={id:m.id,sig:mSig(m),from,n,done:0};
+ hisWarn($('#p-batch'),add?Math.min(INF,RUN.left()+n):n);
+ if(add){RUN.add(c,m,q);return toast(`「${m.name}」を次に追加しました`)}
+ runChain([c],true,true);
+ if(RUN){toast(`「${m.name}」を始めました（${nText(n)}）`);$('#mrun').scrollIntoView({block:'center'})}
 }
 /* マクロの連続実行。CHAIN は途中で止まったときの残り（マクロごとに from から n 枚中 done 枚まで済み） */
 let CHAIN=LS.get('mchain',null),CPICK=LS.get('mpick',[]);
@@ -2186,7 +2186,7 @@ function chainSheet(){
  CPICK=CPICK.filter(id=>MACROS.some(m=>m.id===id));
  const left=chainLeft(),ln=left.reduce((a,c)=>a+c.n-c.done,0),by=id=>MACROS.find(m=>m.id===id);
  const el=sheet(`<h2 style="margin-top:0">複数のマクロを順番に実行</h2>${left.length?`<div class="lib"><b>前回の続きがあります（残り${ln>=INF?'上限なし':ln+'枚'}）</b><div class="mute">${left.map(c=>esc(by(c.id).name)+' '+(c.n>=INF?'上限なし':c.n-c.done+'枚')).join(' → ')}</div><div class="row"><button class="pri" id="cres">前回の続きから</button></div></div>`:''}
- <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div>${HISW}${guardHtml()}<div class="row"><button class="pri" id="cgo">始める</button></div>`);
+ <p class="mute">実行したい順にタップしてください。もう一度タップすると外れます。</p><div id="cl" class="col"></div><div id="cs"></div>${HISW}<div class="row"><button class="pri" id="cgo">始める</button></div>`);
  let plan=[];
  const draw=()=>{
   el.querySelector('#cl').innerHTML=MACROS.map(m=>{const k=CPICK.indexOf(m.id);return `<button class="chip${k<0?'':' on'}" data-c="${esc(m.id)}" aria-pressed="${k>=0}">${k<0?'':`<b>${k+1}.</b> `}${esc(m.name)}</button>`}).join('');
