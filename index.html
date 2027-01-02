@@ -1526,7 +1526,7 @@ function showResult(rec,box,append){
   else if(a==='fav')patchRec(rec,{fav:!rec.fav})};
  d.onkeydown=e=>{if((e.key==='Enter'||e.key===' ')&&e.target.tagName==='IMG'){e.preventDefault();e.target.click()}};
  if(append)box.append(d);else box.prepend(d);
- saveShown();
+ saveShown();shLive();
 }
 /* ---------- chunks: !macro:名前! と ||a|b|| ---------- */
 function resolveChunks(t,depth=0){
@@ -1737,7 +1737,7 @@ function openView(rec,after,list){
   if(a==='close'){v.hidden=true;URL.revokeObjectURL(viewUrl);viewUrl='';if(after)after()}
   else if(a==='prev')viewMove(-1);else if(a==='next')viewMove(1);
   else if(a==='mood')moodSheet(rec);else if(a==='vib')pullRec(rec);else if(a==='mass')massSheet(rec);else if(a==='tool')toolSheet(rec);else if(a==='enh')enhSheet(rec);else if(a==='stop')stop();
-  else if(a==='show'){const {list,after}=VIEW;openShow(list(),rec,r=>openView(r,after,list))}
+  else if(a==='show'){const {list,after}=VIEW;openShow(list(),rec,r=>openView(r,after,list),list)}
   else if(a==='i2i'){if(await useSrc(rec.blob)){v.hidden=true;go('gen');$('#ibox').scrollIntoView({block:'center'})}}
   else if(a==='paint')openPaint(rec.blob,{...DEF,qp:'none',ucp:'none',...s});
   else if(a==='up')upscale(rec,stFn($('#vst')));
@@ -1847,7 +1847,7 @@ function hisApply(){
  if(add.length){const p=g.querySelector('p');if(p)p.remove()}
  for(const r of add.sort((a,b)=>a.createdAt-b.createdAt)){hList.unshift(r);g.insertAdjacentHTML('afterbegin',hisBtn(r,0))}
  g.querySelectorAll('[data-i]').forEach((b,i)=>{b.dataset.i=i;b.setAttribute('aria-label','履歴 '+(i+1))});hisCount();
- if(keep)scrollBy(0,keep.getBoundingClientRect().top-y);
+ if(keep)scrollBy(0,keep.getBoundingClientRect().top-y);shLive();
 }
 for(const[n,f]of[['touchstart',()=>{hisTouch=Date.now()+10000}],['touchmove',()=>{hisTouch=Date.now()+10000}],['touchend',()=>{hisTouch=Date.now()+600}],['touchcancel',()=>{hisTouch=Date.now()+600}]])$('#hgrid').addEventListener(n,f,{passive:true});
 function renderHistory(){return hisRun=hisRun.catch(()=>{}).then(renderHis)}
@@ -2765,10 +2765,11 @@ function shOrder(all,cur,start,done){
  return l;
 }
 async function shWake(){try{if(SH&&!SH.lock)SH.lock=await navigator.wakeLock.request('screen').then(l=>{l.addEventListener('release',()=>{if(SH)SH.lock=null});if(!SH)l.release();return l})}catch(e){}}
-function openShow(all,rec,back){
+/* src：元の一覧。流している間にできた画像を、ここから足す（選んだ画像だけを流すときは渡さない） */
+function openShow(all,rec,back,src){
  all=all.filter(Boolean);if(!all.length)return toast('画像がありません');
  const done=new Set(all.filter(r=>r.saved).map(r=>r.id)),list=shOrder(all,rec,rec,done);
- SH={all,list,done,start:rec,i:Math.max(0,list.findIndex(r=>rec&&r.id===rec.id)),back,play:true,dir:1,seq:0,layer:null,queue:new Map(all.filter(r=>r.want).map(r=>[r.id,r])),t:0,lock:null};
+ SH={all,list,done,start:rec,src,cur:null,fresh:new Set(),i:Math.max(0,list.findIndex(r=>rec&&r.id===rec.id)),back,play:true,dir:1,seq:0,layer:null,queue:new Map(all.filter(r=>r.want).map(r=>[r.id,r])),t:0,lock:null};
  const s=$('#show');
  s.innerHTML=`<div id="shst"></div><div id="shinfo" hidden></div><div id="shbadge" role="status" hidden></div>
  <div class="shui shtop"><button data-h="close">閉じる</button><span id="shn"></span><button data-h="set">設定</button></div>
@@ -2779,15 +2780,32 @@ function openShow(all,rec,back){
  shWake();shUi(true);shGo(SH.i,1,true);
 }
 function shUi(on){if(!SH)return;clearTimeout(SH.ut);$('#show').classList.toggle('ui',on);if(on)SH.ut=setTimeout(()=>shUi(false),3500)}
+/* 流している間にできた画像を、次の順番に入れる。続けてできたときは、できた順に並べる */
+function shLive(){
+ const S=SH;if(!S||!S.src)return;
+ const now=S.src().filter(Boolean),by=new Map(S.all.map(r=>[r.id,r])),add=now.filter(r=>!by.has(r.id)).sort((a,b)=>a.createdAt-b.createdAt);if(!add.length)return;
+ const has=new Set(now.map(r=>r.id));S.all=[...now.map(r=>by.get(r.id)||r),...S.all.filter(r=>!has.has(r.id))];
+ const one=S.list.length<2;let n=0;
+ for(const r of add){
+  if(SHS.favOnly&&!r.fav&&S.all.some(x=>x.fav))continue;
+  // cur は、読み込み中ならこれから出す画像
+  const c=Math.max(0,S.list.indexOf(S.cur));let p;
+  if(S.dir>0){p=c+1;while(p<S.list.length&&S.fresh.has(S.list[p].id))p++}else{p=c;while(p>0&&S.fresh.has(S.list[p-1].id))p--}
+  S.list.splice(p,0,r);if(p<=S.i)S.i++;S.fresh.add(r.id);n++;
+ }
+ if(!n)return;$('#shn').textContent=`${S.i+1} / ${S.list.length}`;
+ // 最後まで行って止まっていたら、続きから流す
+ if(S.end&&!SHS.until){S.end=false;S.play=true;shPlay()}else if(one)shTimer();
+}
 async function shGo(i,dir=1,first,auto){
  if(!SH)return;const me=SH,n=++me.seq,len=me.list.length;clearTimeout(me.t);me.end=false;
  if(i<0&&auto&&(!SHS.loop||SHS.until)){me.play=false;me.end=true;shPlay();return toast('最初の画像です')}
- if(i>=len){if(!SHS.loop||SHS.until){me.play=false;me.end=true;shPlay();return toast(SHS.until&&me.done.has(me.list[len-1].id)?'保存済みの画像まで来ました':'最後の画像です')}if(SHS.order==='rand'){const last=me.list[len-1];me.list=shOrder(me.all,null,me.start,me.done);if(len>1&&me.list[0]===last)me.list.push(me.list.shift())}i=0}
+ if(i>=len){if(!SHS.loop||SHS.until){me.play=false;me.end=true;shPlay();return toast(SHS.until&&me.done.has(me.list[len-1].id)?'保存済みの画像まで来ました':'最後の画像です')}if(SHS.order==='rand'){/* 見たばかりの半分は後ろに回し、同じ画像がすぐ続かないようにする */const late=new Set(me.list.slice(Math.ceil(len/2)).map(r=>r.id)),l=shOrder(me.all,null,me.start,me.done);me.list=[...l.filter(r=>!late.has(r.id)),...l.filter(r=>late.has(r.id))]}i=0}
  if(i<0)i=me.list.length-1;
- const rec=me.list[i],im=new Image(),u=URL.createObjectURL(rec.blob);im.src=u;im.alt='生成画像';im.draggable=false;
+ const rec=me.cur=me.list[i],im=new Image(),u=URL.createObjectURL(rec.blob);im.src=u;im.alt='生成画像';im.draggable=false;
  try{await im.decode()}catch(e){}
  if(SH!==me||n!==me.seq){URL.revokeObjectURL(u);return}
- const box=$('#shst'),old=[...box.children],d=document.createElement('div');d.className='shl';d._u=u;im.style.objectFit=SHS.fit;d.append(im);box.append(d);me.i=i;me.rec=rec;
+ const box=$('#shst'),old=[...box.children],d=document.createElement('div');d.className='shl';d._u=u;im.style.objectFit=SHS.fit;d.append(im);box.append(d);me.i=i=Math.max(0,me.list.indexOf(rec));me.rec=rec;me.fresh.delete(rec.id);
  const ms=first?250:SHS.fx==='none'?0:Math.min(SHS.dur,SHS.sec)*1000,fx=first?'fade':SHS.fx==='rand'?SHFX[Math.floor(Math.random()*6)][0]:SHS.fx,o={duration:ms,easing:'ease-in-out',fill:'both'};
  const IN={fade:[{opacity:0},{opacity:1}],slide:[{transform:`translateX(${dir*100}%)`},{transform:'none'}],up:[{transform:`translateY(${dir*100}%)`},{transform:'none'}],zoom:[{opacity:0,transform:'scale(1.15)'},{opacity:1,transform:'none'}],blur:[{opacity:0,filter:'blur(24px)'},{opacity:1,filter:'blur(0)'}],wipe:[{clipPath:dir>0?'inset(0 0 0 100%)':'inset(0 100% 0 0)'},{clipPath:'inset(0)'}]}[fx];
  const OUT={fade:[{opacity:1},{opacity:0}],slide:[{transform:'none'},{transform:`translateX(${-dir*100}%)`}],up:[{transform:'none'},{transform:`translateY(${-dir*100}%)`}],zoom:[{opacity:1},{opacity:0}],blur:[{opacity:1,filter:'blur(0)'},{opacity:0,filter:'blur(24px)'}]}[fx];
@@ -2857,7 +2875,7 @@ s.addEventListener('touchstart',e=>{t0=e.touches.length===1?[e.touches[0].client
 s.addEventListener('touchend',e=>{if(!t0||!SH)return;const c=e.changedTouches[0],dx=c.clientX-t0[0],dy=c.clientY-t0[1];t0=null;if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy)){sw=Date.now();shGo(SH.i+(dx<0?1:-1),dx<0?1:-1)}},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(SH&&!document.hidden)shWake()});
 document.addEventListener('keydown',e=>{if(!SH||!$('#sheet').hidden)return;const k=e.key;if(k==='ArrowRight')shGo(SH.i+1,1);else if(k==='ArrowLeft')shGo(SH.i-1,-1);else if(k===' '){e.preventDefault();SH.play=!SH.play;shPlay()}else if(k==='r')shDir();else if(k==='s')shSave();else if(k==='Escape')closeShow()})}
-$('#hshow').onclick=()=>{const l=hsel&&hsel.size?hList.filter(r=>hsel.has(r.id)):hList;openShow(l,l[0],()=>renderHistory())};
+$('#hshow').onclick=()=>{const l=hsel&&hsel.size?hList.filter(r=>hsel.has(r.id)):hList;openShow(l,l[0],()=>renderHistory(),hsel&&hsel.size?null:()=>hList)};
 
 /* ---------- タグの入力候補 ---------- */
 const NOSUG=new Set(['extra','ti','cp']);let HTAGS=null,sugSeq=0,sugT,sugOff=false;const sugMemo=new Map();
