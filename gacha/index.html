@@ -2691,13 +2691,16 @@ window.GE_BOOT=(async()=>{
 /* NAI Studio から呼ぶ窓口。take＝保管庫の中身を取り込む、roll＝まとめガチャを1回まわす */
 window.GE=(()=>{
  const keep=()=>put('kv','cfg',cfg);
- const lab=()=>{if($('#lab').hidden||L.tab!=='gacha'||GR.id!=='mix'){L.tab='gacha';GR.id='mix';$('#lab').hidden=false;labRender()}};
+ const lab=(k='mix')=>{if($('#lab').hidden||L.tab!=='gacha'||GR.id!==k){L.tab='gacha';GR.id=k;$('#lab').hidden=false;labRender()}};
  const ready=window.GE_BOOT.then(()=>{$('#app').hidden=true;$('#bar').hidden=true;lab();if(!btn())labRender()});
  closeLab=()=>{closeSheet();keep().catch(()=>{});lab();parent.postMessage('gacha-close',location.origin)};
+ let CAP=null;const copy0=copy,hist0=tdHist;   // 回した結果は、コピーの手前で受け取る（履歴にも残さない）
+ copy=(...a)=>CAP?void CAP.push(String(a[0]||'')):copy0(...a);tdHist=(...a)=>CAP?undefined:hist0(...a);
+ const seqN=()=>{const st=tdSqState().map(x=>({...x})),on=st.filter(x=>x.on);if(!on.length)return{total:0,left:0};const prod=on.reduce((a,x)=>a*x.all.length,1),now=on.reduce((a,x)=>a*x.all.length+x.i,0);if(prod>20000)return{total:prod,left:prod-now};const run=s=>{let n=1;while(n<=prod&&!tdSqStep(s,1).round)n++;return n};const left=run(st);for(const x of st)x.i=0;return{total:run(st),left}};
  const btn=()=>$('#labBody [data-mroll="1"]');
  return{ready,
   at:()=>+cfg.geAt||0,
-  show(){closeSheet();lab();labRender()},
+  show(k){closeSheet();lab(k);labRender()},
   async take(text){
    await ready;const i=String(text||'').indexOf(TD_HEAD);if(i<0)return'これはガチャのデータではありません。保管庫の「NAI Studioにこのガチャを渡す」でコピーしてください';
    try{JSON.parse(text.slice(i+TD_HEAD.length).trim())}catch(e){return'データが途中で切れています。保管庫でもう一度コピーしてください'}
@@ -2706,7 +2709,22 @@ window.GE=(()=>{
    try{r=await shTake(text,false)}catch(e){console.error(e)}
    if(r===-1){cfg=JSON.parse(old);tdCache=null;return'読み取れませんでした。保管庫でもう一度コピーしてください'}
    tdData().mixNoCopy=1;cfg.geAt=Date.now();await keep();GR.id='mix';L.tab='gacha';$('#lab').hidden=false;labRender();return''},
-  roll(){
+  /* 回せるガチャの一覧。n は出せるタグの数 */
+  kinds(){
+   const K=tdMxKinds(),l=[{id:'mix',name:'🎲 まとめガチャ'}],q=tdSqState().filter(x=>x.on);if(q.length)l.push({id:'seq',name:'🔁 順番ガチャ',say:q.map(x=>tdSqC(x.k).l+x.all.length+'個').join(' → '),...seqN()});
+   for(const[k,ic,n]of tdMxList()){const c=k==='serif'?tdSr().list.filter(x=>x.on).length:K[k]?K[k].s.list.filter(x=>!x.off).length:0;if(c)l.push({id:k,name:`${ic} ${n}ガチャ`.replace('ガチャガチャ','ガチャ'),say:c+'個'})}
+   const fv=tdFavs();for(const x of tdGachas())if(x.slots.some(s=>tdPool(s,fv).length))l.push({id:x.id,name:x.name,say:x.slots.map(s=>s.n).join('・')});
+   return l},
+  /* 順番ガチャ：roll は今の組み合わせを出すだけ。1枚できたら step で進める（失敗した分を飛ばさないため） */
+  step(){const st=tdSqState();delete LK.pick.seq;tdSqStep(st,1);tdSqKeep(st)},
+  first(){const st=tdSqState();for(const x of st)x.i=0;delete LK.pick.seq;tdSqKeep(st)},
+  rollOne(k){
+   if(!$('#sheet').hidden)closeSheet();lab(k);
+   if(k==='seq'){const st=tdSqState();return st.some(x=>x.on)?tdSoAdd(tdSqOut(st)).t.trim():''}
+   const at=s=>$('#labBody').querySelector(s);CAP=[];
+   try{const r=at('[data-froll="all"],[data-sroll="all"],[data-groll="all"]');if(!r)return'';r.click();const c=at('[data-fcopy],[data-scopy],[data-gcopy]');if(c)c.click();return CAP[0]&&CAP[0].trim()?tdSoAdd(CAP[0]).t.trim():''}finally{CAP=null}},
+  roll(kind){
+   if(kind&&kind!=='mix')return this.rollOne(kind);
    if(!$('#sheet').hidden)closeSheet();lab();if(!btn())labRender();
    if(!btn())throw Error('ガチャの画面を準備できませんでした。アプリを開き直して、もう一度「実行」を押してください');
    TMB.l=[];TMB.on=1;try{btn().click()}finally{TMB.on=0}
