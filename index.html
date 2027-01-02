@@ -3305,9 +3305,12 @@ async function syFetch(u,o){
  if(!r.ok)throw new Error('中継サーバーのエラー（HTTP '+r.status+'）');return r;
 }
 /* 作成中・入力中・画面を開いている間は、手元の内容を差し替えない */
-const syHold=()=>!$('#sheet').hidden||!!MED||/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||'')&&document.activeElement.type!=='checkbox';
+/* 文字を入力している最中か。スライダーやチェックは含めない。キーボードを閉じても欄に印が残る端末があるので、30秒さわらなければ終わりとみなす */
+let typeAt=0;for(const n of['input','focusin','keydown'])document.addEventListener(n,()=>{typeAt=Date.now()},true);
+const typing=()=>{const a=document.activeElement||{};return(a.tagName==='TEXTAREA'||a.tagName==='INPUT'&&!/^(checkbox|radio|range|button|file)$/.test(a.type))&&Date.now()-typeAt<30000};
+const syHold=()=>!$('#sheet').hidden||!!MED||typing();
 async function syncNow(force){
- if(!SY||syBusy)return false;if(busy&&!SY.joined){if(force)throw new Error('生成が終わってから試してください');sySoon(20000);return false}if(!force&&syHold()){sySoon(8000);return false}
+ if(!SY||syBusy)return false;if(busy&&!SY.joined){if(force)throw new Error('生成が終わってから試してください');sySoon(20000);return false}
  syBusy=true;syDraw();
  try{
   const first=!SY.joined,M=SY.meta||(SY.meta={}),now=Date.now(),loc=syLocal(),fresh=new Set;
@@ -3316,17 +3319,17 @@ async function syncNow(force){
   const url=await syUrl(),key=await syKey(),raw=await(await syFetch(url,{cache:'no-store'})).text();let R={};
   if(raw)try{const b=unb64(raw);R=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12)},key,b.subarray(12)))).items||{}}catch(e){throw new Error('預けてある設定を読めませんでした。共有コードを確かめてください')}
   if(SY===null)return false;
-  // 通信の間に編集が始まっていたら、次の機会にする
-  if(!force&&syHold()){sySave();sySoon(8000);return false}
+  // 生成中や入力中は、手元で変えた分を送るだけにして、届いた分は終わってから当てはめる
+  const defer=busy||!force&&syHold();
   if(first){const same=new Set(Object.entries(R).filter(([k,x])=>k.startsWith('l:')&&x.v).map(([,x])=>x.v.kind+'|'+x.v.text));for(const x of LIB)if(!R['l:'+x.id]&&same.has(x.kind+'|'+x.text)){delete loc['l:'+x.id];delete M['l:'+x.id]}}
   // はじめて共有するものが、すでに預けてあれば、預けてあるほうに合わせる
   for(const k of fresh)if(R[k]&&(/^[os]:/.test(k)||HS.re[shCat(k)]))M[k].t=0;
-  const got=[],wait=new Set,skip=Object.keys(R).filter(k=>!shKey(k));let push=false;   // wait：生成中なので、あとで当てはめるもの
-  for(const k in R){if(!shKey(k))continue;const x=R[k],m=M[k];if(!m||x.t>m.t||x.t===m.t&&!x.d&&!m.d&&syHash(JSON.stringify(x.v))!==m.h){if(busy&&!k.startsWith('d:')){wait.add(k);continue}if(x.d)delete loc[k];else loc[k]=x.v;M[k]=x.d?{d:1,t:x.t}:{h:'',t:x.t};got.push(k)}else if(m.t>x.t)push=true}
+  const got=[],wait=new Set,skip=Object.keys(R).filter(k=>!shKey(k));let push=false;   // wait：あとで当てはめるもの
+  for(const k in R){if(!shKey(k))continue;const x=R[k],m=M[k];if(!m||x.t>m.t||x.t===m.t&&!x.d&&!m.d&&syHash(JSON.stringify(x.v))!==m.h){if(defer&&!k.startsWith('d:')){wait.add(k);continue}if(x.d)delete loc[k];else loc[k]=x.v;M[k]=x.d?{d:1,t:x.t}:{h:'',t:x.t};got.push(k)}else if(m.t>x.t)push=true}
   for(const k in M){if(!(k in R))push=true;if(M[k].d&&!wait.has(k)&&now-M[k].t>180*864e5){delete M[k];delete R[k]}}
-  if(busy){const d=got.filter(k=>k.startsWith('d:'));if(d.length){HS.devs=Object.keys(loc).filter(k=>k.startsWith('d:')).map(k=>k.slice(2));hsSave()}}
+  if(defer){const d=got.filter(k=>k.startsWith('d:'));if(d.length){HS.devs=Object.keys(loc).filter(k=>k.startsWith('d:')).map(k=>k.slice(2));hsSave()}}
   else if(got.length||first)syApply(loc);
-  if(wait.size)sySoon(20000);
+  if(wait.size)sySoon(busy?20000:8000);
   const L=syLocal();for(const k in L)if(M[k]&&!M[k].d)M[k].h=syHash(JSON.stringify(L[k]));
   if(push){
    const items={};for(const k of[...wait,...skip])items[k]=R[k];for(const k in M)if(wait.has(k)||!shKey(k))continue;else if(M[k].d)items[k]={d:1,t:M[k].t};else if(k in L)items[k]={t:M[k].t,v:L[k]};
@@ -3389,7 +3392,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v81';let updN='',updGo=false,updAt=0;
+const VER='v82';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
@@ -3415,7 +3418,7 @@ $('#upd').onclick=updRun;$('#updC').onclick=()=>updCheck(true);$('#updV').textCo
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-updAt>60000)updCheck()});
 setInterval(()=>{if(!document.hidden&&Date.now()-updAt>300000)updCheck();
  // 生成後に更新する約束の分。入力や編集の途中なら、終わるまで待つ
- if(updGo&&!busy&&!MED&&$('#sheet').hidden&&!/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||''))updDo()},3000);
+ if(updGo&&!busy&&!MED&&$('#sheet').hidden&&!typing())updDo()},3000);
 setTimeout(updCheck,8000);
 
 /* ---------- start ---------- */
