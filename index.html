@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<script src="ver.js" data-v="93"></script>
+<script src="ver.js" data-v="94"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -97,6 +97,14 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
 #cmpgr button{padding:0;border-radius:6px;overflow:hidden;display:flex;flex-direction:column;align-items:stretch;min-width:0;text-align:center}#cmpgr img{width:100%;display:block;flex:none}#cmpgr span{padding:4px;font-size:13px;overflow-wrap:anywhere}#cmpgr .on{outline:3px solid var(--accent);outline-offset:-3px}
 #cmpl{font-size:20px;font-weight:700;text-align:center;overflow-wrap:anywhere}#medit .ck{display:flex;flex-wrap:wrap;gap:8px 16px}
 #show{position:fixed;inset:0;z-index:35;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
+#lv{position:fixed;inset:0;z-index:33;background:#000;color:#fff;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#lv>img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}#lv.adj>img{object-position:top;height:auto;bottom:0;max-height:100%}
+#lv button{background:#000a;color:#fff;border-color:#fff5;min-height:44px;padding:0 12px;white-space:nowrap}#lv button.on{background:#b3264acc}#lv [data-v=bad].on{background:#a35a00dd}#lv [data-v=adj].on{background:#4a4fe0dd}
+#lvt{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 12px 14px;display:flex;gap:8px;align-items:flex-start;background:linear-gradient(#000b,#0000);text-shadow:0 0 4px #000}#lvs{flex:1;min-width:0;font-size:13px;line-height:1.5}#lvs b{font-size:14px}
+#lvb{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;max-height:52%;background:#000a}#lvc,#lvr{flex:none}#lvc{font-size:12.5px;padding:6px 12px 0;overflow-wrap:anywhere;max-height:4.6em;overflow:hidden}#lvr{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+#lvp{overflow:auto;padding:8px 12px 4px;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain;touch-action:pan-y}#lvp .bar b{font-variant-numeric:tabular-nums}#lvp .ls{display:flex;gap:8px;align-items:center}#lvp .ls input{flex:1;min-width:0}#lvp .ls button{min-width:44px;padding:0;flex:none}#lvp label{font-size:14px}#lvp .mute{color:#c9cede}#lvp .lp{border-top:1px solid #fff3;padding-top:8px;display:flex;flex-direction:column;gap:6px}#lvp .lp img{width:40px;height:40px;object-fit:cover;border-radius:4px;flex:none}#lvp select{background:#111a;color:#fff;border-color:#fff5}#lvp option{color:#000;background:#fff}#lvp [aria-disabled]{opacity:.5}
+#lv.clean #lvt,#lv.clean #lvb{display:none}
+@media (orientation:landscape) and (min-width:700px){#lv.adj>img{width:calc(100% - 380px);height:100%;object-position:center}#lv.adj #lvb{left:auto;width:380px;top:0;max-height:none;justify-content:flex-end;padding-top:70px}#lv.adj #lvt{right:380px}}
 #shst,.shl{position:absolute;inset:0;overflow:hidden}.shl img{width:100%;height:100%;display:block}
 #show button{background:#000a;color:#fff;border-color:#fff5;min-height:44px}
 .shui{position:absolute;left:0;right:0;display:flex;align-items:center;gap:8px;padding:0 12px;opacity:0;pointer-events:none;transition:opacity .2s}
@@ -339,6 +347,7 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
 <div id="paint" hidden></div>
 <div id="show" hidden></div>
 <div id="cmpw" hidden></div>
+<div id="lv" hidden></div>
 <div id="sheet" hidden><div role="dialog" aria-modal="true"></div></div>
 <div id="toast" role="status" hidden></div>
 <script>
@@ -2795,7 +2804,7 @@ async function runChain(list,fresh,single){
  if(fresh)[...$('#mres').children].forEach(dropCard);
  const tick=setInterval(()=>{const x=$('#mNow'),y=$('#mEnd');if(x)x.textContent=runNow();if(y)y.textContent=runEnd()},500);
  try{
-  await runJobs(src,$('#mres'),stFn($('#mst')),false,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,enc:R.list.reduce((a,c)=>{const{m,q}=info.get(c);return a+encAll(m,q.s,Math.min(c.n-c.done,3000),c.from+c.done)},0),onStart:()=>{
+  await runJobs(src,$('#mres'),stFn($('#mst')),false,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,onRec:r=>lvNew(r),enc:R.list.reduce((a,c)=>{const{m,q}=info.get(c);return a+encAll(m,q.s,Math.min(c.n-c.done,3000),c.from+c.done)},0),onStart:()=>{
    if(single&&list[0].from===0&&info.get(list[0]).m.mode!=='rand')info.get(list[0]).m.pos=0;R.save();saveM();drawM();drawRun()},onDone:()=>{
    const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;R.ms=genMs;R.sum+=genMs;R.cnt++;R.at=Date.now();R.work+=R.at-R.tj;if(m.gk==='seq'&&gaRW(m.id))gaRW(m.id).step();if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
  }finally{clearInterval(tick);RUN=null;if(R.saved&&!chainLeft().length){CHAIN=null;saveChain()}drawRun();drawM()}
@@ -2816,10 +2825,92 @@ function drawRun(){
  const e=$('#mrun'),R=RUN;{const n=$('#liveN');n.hidden=!R||!mLive();n.innerHTML=R?'マクロ実行中：ここで変えた設定は、次の画像から使います。'+(R.note?`<br><span${R.bad?' style="color:var(--bad)"':''}>${esc(R.note)}</span>`:''):''}
  e.hidden=!R;if(!R){e.innerHTML='';return}
  const k=R.list.indexOf(R.cur),nx=R.list.slice(k+1).filter(c=>c.n>c.done),c=R.cur,nm=c=>esc(R.info.get(c).m.name);
- e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div><div>1枚の生成時間：${R.cnt?`直前 <b>${secT(R.ms)}</b>　<span class="mute">平均 ${secT(R.sum/R.cnt)}</span>`:'<span class="mute">1枚できると出ます</span>'}<br><span class="mute" id="mNow">${runNow()}</span><br><b id="mEnd">${runEnd()}</b></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${`<label class="inline"><input type="checkbox" id="mLv"${mLive()?' checked':''}>「生成」タブで変えた設定を、次の画像から使う</label>${R.note&&mLive()?`<div${R.bad?' style="color:var(--bad)"':''}>${esc(R.note)}</div>`:''}`}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
+ e.innerHTML=`<b>実行中</b>${window.NOF&&NOF('lv')?'':'<button id="mLive" style="min-height:48px">🖥 全画面で見ながら調整</button>'}${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div><div>1枚の生成時間：${R.cnt?`直前 <b>${secT(R.ms)}</b>　<span class="mute">平均 ${secT(R.sum/R.cnt)}</span>`:'<span class="mute">1枚できると出ます</span>'}<br><span class="mute" id="mNow">${runNow()}</span><br><b id="mEnd">${runEnd()}</b></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${`<label class="inline"><input type="checkbox" id="mLv"${mLive()?' checked':''}>「生成」タブで変えた設定を、次の画像から使う</label>${R.note&&mLive()?`<div${R.bad?' style="color:var(--bad)"':''}>${esc(R.note)}</div>`:''}`}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
 }
 $('#mrun').onchange=e=>{if(e.target.id==='mLv'){LS.set('mlive',e.target.checked);drawRun()}};
-$('#mrun').onclick=e=>{const b=e.target.closest('button');if(!b||!RUN)return;if(b.id==='mNext'){RUN.next();toast('次のマクロに移ります')}else RUN.drop(RUN.list[+b.dataset.rm])};
+$('#mrun').onclick=e=>{const b=e.target.closest('button');if(!b||!RUN)return;if(b.id==='mLive')return lvOpen();if(b.id==='mNext'){RUN.next();toast('次のマクロに移ります')}else RUN.drop(RUN.list[+b.dataset.rm])};
+/* ---------- 全画面で見ながら調整 ----------
+   マクロの実行中、できた画像を次々に全画面で出す。下の欄で変えた値は「生成」タブに入り、liveTake が次の1枚から使う */
+let LV=null;
+function lvOpen(){
+ const l=[...$('#mres').children].map(c=>c._rec).filter(Boolean);   // 新しい順
+ LV={list:l,rec:null,url:'',follow:true,adj:LS.get('lvadj',true),key:'',n:0,t:0,urls:[]};const e=$('#lv');e.hidden=false;e.className='';
+ e.innerHTML=`<img alt="" draggable="false" hidden><div id="lvt"><button data-v="close">閉じる</button><div id="lvs" role="status"></div><button data-v="stop">停止</button></div>
+ <div id="lvb"><div id="lvp"></div><div id="lvc"></div><div id="lvr"><button data-v="old" aria-label="前の画像">←</button><button data-v="fav" aria-label="お気に入り">♡</button>${window.NOF&&NOF('bad')?'':'<button data-v="bad">破綻</button>'}<button data-v="adj">調整</button><button data-v="last">最新へ</button><button data-v="new" aria-label="次の画像">→</button></div></div>`;
+ lvPanel();lvPut(l[0]||null);LV.t=setInterval(lvTick,500);lvTick();
+}
+function lvClose(){const L=LV;if(!L)return;clearInterval(L.t);LV=null;const e=$('#lv');e.hidden=true;e.innerHTML='';URL.revokeObjectURL(L.url);L.urls.forEach(URL.revokeObjectURL);drawRun()}
+/* できた画像。前の画像を見返している間は切り替えず、枚数だけ知らせる */
+function lvNew(r){const L=LV;if(!L)return;L.list.unshift(r);if(L.list.length>200)L.list.pop();if(L.follow)lvPut(r);else{L.n++;lvMark()}}
+async function lvPut(r){
+ const L=LV;if(!L)return;if(!r)return lvMark();L.rec=r;if(r===L.list[0]){L.follow=true;L.n=0}
+ const u=URL.createObjectURL(r.blob),im=new Image;im.src=u;try{await im.decode()}catch(e){}   // 読み終わってから替える（黒い画面をはさまない）
+ if(LV!==L||L.rec!==r)return URL.revokeObjectURL(u);const v=$('#lv>img');v.src=u;v.hidden=false;URL.revokeObjectURL(L.url);L.url=u;lvMark();
+}
+const lvSet=s=>[`ステップ ${s.steps}`,`ガイダンス ${s.scale}`,`再調整 ${s.rescale||0}`,smpName(s.sampler),s.noise_schedule,...(s.vibes||[]).map(v=>`${v.name||'ポーション'}（抽出 ${ie2(v.ie)}・強度 ${ie2(v.str)}）`)].join('・');
+function lvMark(){
+ const L=LV;if(!L)return;const q=k=>$(`#lv [data-v=${k}]`),r=L.rec,i=r?L.list.indexOf(r):-1;$('#lv').classList.toggle('adj',L.adj);$('#lvp').hidden=!L.adj;q('adj').classList.toggle('on',L.adj);
+ q('fav').textContent=r&&r.fav?'♥':'♡';q('fav').classList.toggle('on',!!(r&&r.fav));if(q('bad'))q('bad').classList.toggle('on',!!(r&&r.bad));for(const k of['fav','bad'])if(q(k))q(k).disabled=!r;
+ q('old').disabled=i<0||i>=L.list.length-1;q('new').disabled=i<1;q('last').hidden=i<1;q('last').textContent=L.n?`最新へ（＋${L.n}）`:'最新へ';
+ $('#lvc').textContent=r?'この画像：'+lvSet(r.settings):'最初の画像を作っています。できると、ここに出ます。';
+}
+/* 変えられない項目と、その理由 */
+function lvLock(){
+ const R=RUN,c=R&&R.cur,I=c&&R.info.get(c);if(!I)return{all:'',k:{},model:$('#model').value};const m=I.m,M=MACROS.find(x=>x.id===m.id)||m,k={},md=I.q.s.model;
+ for(const l of m.lists)if(l.key)k[l.key]='このマクロで順に変えています';
+ if(M.rv&&M.rv.on)for(const x in M.rv.it)if(M.rv.it[x].on&&!k[x])k[x]='「🎛 設定も変える」で1枚ごとに変えています';
+ if(isEco(md))for(const x of['steps','rescale','sampler','noise_schedule'])k[x]='V5 Full（節約）では変えられません';
+ return{all:m.s?'このマクロは、保存済みの設定を使っています。ここで変えても反映されません。':mLive()?'':'off',k,model:md,id:m.id};
+}
+function lvTick(){
+ const L=LV;if(!L)return;const R=RUN,c=R&&R.cur,I=c&&R.info.get(c);let t;
+ if(!R)t='<b>マクロは終わりました</b>';
+ else if(!c)t='<b>準備中</b>';
+ else{const p=!I.m.s&&mLive()&&tabSig(I.m)!==I.sig&&tabSig(I.m)!==I.no;t=`<b>${esc(I.m.name)}　${c.done}枚${c.n>=INF?'':' / '+c.n+'枚'}</b><br>${runNow()}<br>${p?'変更は、次に作り始める画像から使います':R.note?`<span${R.bad?' style="color:#ffb0a8"':''}>${esc(R.note)}</span>`:''}`}
+ if($('#lvs').innerHTML!==t)$('#lvs').innerHTML=t;$('#lv [data-v=stop]').hidden=!R;
+ const k=JSON.stringify(lvLock());if(k!==L.key&&!$('#lvp').contains(document.activeElement))lvPanel();
+}
+function lvPanel(){
+ const L=LV,p=$('#lvp');if(!L)return;const K=lvLock();L.key=JSON.stringify(K);L.urls.forEach(URL.revokeObjectURL);L.urls=[];const y=p.scrollTop,ng=k=>K.all&&K.all!=='off'?' ':K.k[k]||'';
+ const sl=(at,n,v,a,b,st,no,f)=>`<div${no?' aria-disabled="true"':''}><div class="bar"><span style="flex:1">${n}</span><b>${f(v)}</b></div>${no.trim()?`<div class="mute">${esc(no)}</div>`:''}<div class="ls" ${at} data-st="${st}"><button data-d="-1" aria-label="${n}を下げる"${no?' disabled':''}>−</button><input type="range" min="${a}" max="${b}" step="${st}" value="${v}" aria-label="${n}"${no?' disabled':''}><button data-d="1" aria-label="${n}を上げる"${no?' disabled':''}>＋</button></div></div>`;
+ const se=(k,n,id)=>`<label${ng(k)?' aria-disabled="true"':''}>${n}${ng(k).trim()?`<span class="mute">${esc(ng(k))}</span>`:''}<select data-sel="${id}"${ng(k)?' disabled':''}>${$('#'+id).innerHTML.replace(/ selected(="")?/g,'')}</select></label>`;
+ const V=[...VIBES].sort((a,b)=>!!b.on-!!a.on),nv=noVibe(K.model),un=ng('vibes');
+ p.innerHTML=`${K.all==='off'?'<div class="col" style="gap:6px"><span>「変えた設定を、次の画像から使う」がオフです。</span><button data-v="mlon">オンにする</button></div>':K.all?`<div>${esc(K.all)}</div>`:''}
+ ${sl('data-k="steps"','ステップ',+$('#steps').value||23,1,50,1,ng('steps'),String)}<div class="mute" id="lvW"${+$('#steps').value>28?'':' hidden'}>29以上は、OpusでもAnlasを使います</div>
+ ${sl('data-k="scale"','プロンプトガイダンス',+$('#scale').value,0,10,.1,ng('scale'),String)}${sl('data-k="rescale"','再調整',+$('#rescale').value||0,0,1,.02,ng('rescale'),String)}
+ ${se('sampler','サンプラー','sampler')}${se('noise_schedule','ノイズスケジュール','noise')}
+ <b>ポーション</b>${nv?'<div class="mute">V5では、ポーションを使えません。</div>':!V.length?'<div class="mute">まだありません。「生成」タブで追加できます。</div>':`<div class="mute">情報抽出度は、初めての値にするたびに約2 Anlasかかります。参照強度はかかりません。${un.trim()?'<br>'+esc(un):''}</div>`+V.map(v=>{const u=v.thumb?URL.createObjectURL(v.thumb):'';if(u)L.urls.push(u);const fx=!v.src&&isV4(K.model);
+  return`<div class="lp" data-pv="${esc(v.id)}"><label class="inline">${u?`<img src="${u}" alt="">`:''}<input type="checkbox" data-pon${v.on?' checked':''}${un?' disabled':''}><span style="overflow-wrap:anywhere">${esc(v.name)}</span></label>${v.on?sl('data-p="ie"','情報抽出度',v.ie,.01,1,.01,ng('vie')||(fx?'元画像がないため変えられません':''),ie2)+sl('data-p="str"','参照強度',v.str,Math.min(.01,v.str),1,.01,ng('vstr'),ie2):''}</div>`}).join('')}`;
+ for(const id of['sampler','noise'])p.querySelector(`[data-sel=${id}]`).value=$('#'+id).value;p.scrollTop=y;
+}
+/* つまみの値を入れる。fin：指を離したとき（情報抽出度は変換にAnlasがかかるので、離すまで入れない） */
+function lvVal(ls,v,fin){
+ const i=ls.querySelector('input'),st=+ls.dataset.st;v=+(Math.round(Math.max(+i.min,Math.min(+i.max,v))/st)*st).toFixed(2);i.value=v;const k=ls.dataset.k,f=ls.dataset.p,b=ls.previousElementSibling.closest('.bar')||ls.parentElement.querySelector('.bar');b.querySelector('b').textContent=f?ie2(v):String(v);
+ if(k){setNum(k,v);if(k==='rescale')rescaleTouched();if(k==='steps')$('#lvW').hidden=v<29;return persistForm()}
+ if(f==='ie'&&!fin)return;const x=VIBES.find(y=>y.id===ls.closest('[data-pv]').dataset.pv);if(!x)return;x[f]=v||.01;vSaveLater(x);persistForm();if(fin)drawVibes();
+}
+{const e=$('#lv');let X=null,moved=0;
+ e.addEventListener('input',x=>{if(x.target.type==='range')lvVal(x.target.closest('.ls'),+x.target.value,false)});
+ e.addEventListener('change',x=>{const t=x.target;
+  if(t.type==='range'){lvVal(t.closest('.ls'),+t.value,true);t.blur()}
+  else if(t.dataset.sel){$('#'+t.dataset.sel).value=t.value;persistForm();t.blur()}
+  else if(t.dataset.pon!==undefined){const v=VIBES.find(y=>y.id===t.closest('[data-pv]').dataset.pv);if(!v)return;if(t.checked&&VIBES.filter(y=>y.on).length>=16){t.checked=false;return toast('ポーションは16枚までです')}v.on=t.checked;vSaveLater(v);persistForm();drawVibes();t.blur();lvPanel()}
+  lvTick()});
+ e.addEventListener('click',x=>{
+  const L=LV;if(!L)return;const b=x.target.closest('button');
+  if(!b){if(x.target===e||x.target.parentElement===e&&x.target.tagName==='IMG'){if(Date.now()-moved>400)e.classList.toggle('clean')}return}
+  if(b.dataset.d){const ls=b.closest('.ls');lvVal(ls,+ls.querySelector('input').value+ +b.dataset.d*ls.dataset.st,true);b.blur();return lvTick()}
+  const a=b.dataset.v,i=L.list.indexOf(L.rec);
+  if(a==='close')lvClose();else if(a==='stop'){if(confirm('マクロを止めますか？（続きから実行できます）'))stop()}
+  else if(a==='adj'){L.adj=!L.adj;LS.set('lvadj',L.adj);lvMark()}
+  else if(a==='mlon'){LS.set('mlive',true);lvPanel();lvTick()}
+  else if(a==='fav'||a==='bad'){const r=L.rec;if(r){patchRec(r,{[a]:!r[a]});lvMark()}}
+  else if(a==='old')lvGo(1);else if(a==='new')lvGo(-1);else if(a==='last')lvPut(L.list[0])});
+ const go=d=>{const L=LV,i=L.list.indexOf(L.rec),r=i<0?null:L.list[i+d];if(r){L.follow=false;lvPut(r)}};window.lvGo=go;
+ e.addEventListener('touchstart',x=>{const t=x.touches[0];X=x.touches.length===1&&!x.target.closest('#lvb,#lvt')?[t.clientX,t.clientY]:null},{passive:true});
+ e.addEventListener('touchend',x=>{if(!X)return;const t=x.changedTouches[0],dx=t.clientX-X[0],dy=t.clientY-X[1];X=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){moved=Date.now();go(dx<0?1:-1)}},{passive:true});
+}
+document.addEventListener('keydown',e=>{if(!LV||!$('#sheet').hidden||/^(INPUT|SELECT)$/.test(e.target.tagName))return;if(e.key==='Escape')lvClose();else if(e.key==='ArrowLeft')lvGo(1);else if(e.key==='ArrowRight')lvGo(-1)});
 /* ---------- 項目の説明（「？」） ---------- */
 // [項目名, ひとことで, [[値, 説明]…], 迷ったら]
 const HELP={
@@ -3712,7 +3803,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする（手順は CLAUDE.md）。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v93';let updN='',updGo=false,updAt=0;
+const VER='v94';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
