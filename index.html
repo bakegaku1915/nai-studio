@@ -17,7 +17,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",system-ui,sans-serif}
 body{padding-top:env(safe-area-inset-top,0px)}
-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:8px;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--bg);border-bottom:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px))}
 h1{font-size:17px;margin:0;white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}header .chip{flex:none;white-space:nowrap}@media(max-width:400px){header{gap:6px}header h1{font-size:15px}header .chip{padding-left:8px;padding-right:8px}}
 h2{font-size:15px;margin:18px 0 6px}
 main{padding:12px max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));max-width:640px;margin:0 auto}
@@ -152,7 +152,7 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
 </style>
 </head>
 <body class="gentab">
-<header><h1>NAI Studio</h1><button id="lnk" class="chip" aria-label="登録したURLを開く">URL</button><i style="flex:1"></i><button id="opus" class="chip" aria-label="Opus生成の残量" hidden>Opus —</button><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button></header>
+<header><h1>NAI Studio</h1><button id="lnk" class="chip" aria-label="登録したURLを開く">URL</button><i style="flex:1"></i><button id="opus" class="chip" aria-label="Opus生成の残量" hidden>Opus —</button><button id="anlas" class="chip" aria-label="Anlas残量を更新">Anlas —</button><button id="upd" class="pri" style="flex:1 1 100%;min-height:44px" hidden></button></header>
 <main>
 
 <section id="p-gen" class="col">
@@ -320,6 +320,8 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
  <div id="hsW" hidden><p id="hsS" class="mute" style="margin:0 0 8px" role="status"></p><details id="hsO"><summary>共有するものを選ぶ</summary><div id="hsL" class="col" style="gap:4px;margin-top:8px"></div><p class="mute" style="margin:6px 0 0">チェックは端末ごとの設定です。外したものは、この端末からは送らず、受け取りもしません。両方の端末でチェックが入っているものだけがそろいます。</p></details></div>
  <input type="file" id="pFile" accept="application/json,.json" hidden>
  <div class="row"><button id="hTxt">履歴のプロンプトをテキストで保存</button><button id="hClear" class="bad">履歴をすべて削除</button></div>
+ <h2>アプリの更新</h2>
+ <div class="row" style="align-items:center"><button id="updC">更新を確かめる</button><span id="updV" class="mute"></span></div>
  <p id="usage" class="mute"></p>
  <p class="mute">非公式のクライアントです。通信の形式はNovelAIの公開情報に基づいており、変更されると動かなくなることがあります。</p>
 </section>
@@ -3385,6 +3387,37 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)sySoon(500
 window.addEventListener('online',()=>sySoon(1000));
 syDraw();sySoon(1500);
 
+/* ---------- アプリの更新 ----------
+   VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
+const VER='v81';let updN='',updGo=false,updAt=0;
+async function updCheck(tell){
+ if(updN){if(tell)updRun();return}updAt=Date.now();
+ try{
+  const g=async u=>{const q=await fetch(u,{cache:'no-store'});if(!q.ok)throw 0;return q.text()},v=((await g('sw.js')).match(/nai-studio-(v\d+)/)||[])[1];if(!v)throw 0;
+  // 本体が届く前に知らせると、更新しても古いままになる
+  if(v!==VER&&(await g('index.html')).includes("VER='"+v+"'")){updN=v;updDraw();if(tell)toast('新しい版があります。上の「更新する」を押してください')}
+  else if(tell)toast(v===VER?'最新の版です':'新しい版を準備中です。1〜2分後にもう一度押してください');
+ }catch(e){if(tell)toast('確かめられませんでした。電波のよい所でもう一度試してください')}
+}
+function updDraw(){const b=$('#upd');b.hidden=!updN;b.textContent=updGo?'生成が終わったら更新します（タップで取り消し）':'🔄 新しい版があります。更新する'}
+function updRun(){
+ if(updGo){updGo=false;return updDraw()}
+ if(busy){updGo=true;return updDraw()}
+ if(MED){go('batch');return toast('作りかけのマクロがあります。保存するか「やめる」を押してから、更新してください')}
+ updDo();
+}
+function updDo(){
+ clearTimeout(saveT);LS.set('form',collect());snap();
+ try{sessionStorage.setItem('nai.tab',($('#tabs .on')||{dataset:{}}).dataset.t||'')}catch(e){}
+ $('#upd').textContent='更新しています…';location.reload();
+}
+$('#upd').onclick=updRun;$('#updC').onclick=()=>updCheck(true);$('#updV').textContent='今の版：'+VER;
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-updAt>60000)updCheck()});
+setInterval(()=>{if(!document.hidden&&Date.now()-updAt>300000)updCheck();
+ // 生成後に更新する約束の分。入力や編集の途中なら、終わるまで待つ
+ if(updGo&&!busy&&!MED&&$('#sheet').hidden&&!/^(TEXTAREA|INPUT)$/.test((document.activeElement||{}).tagName||''))updDo()},3000);
+setTimeout(updCheck,8000);
+
 /* ---------- start ---------- */
 (()=>{
  const f=LS.get('form',null),neg=LS.get('defneg',null);
@@ -3396,6 +3429,7 @@ syDraw();sySoon(1500);
  $('#btpl').value=LS.get('btpl','');
  drawPresets();loadAnlas().catch(e=>{if(subOld||e instanceof TypeError)toast('残量の表示には中継サーバーの設定が必要です（「Anlas ?」をタップ）')});loadVibes();restoreShown();
  if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+ try{const t=sessionStorage.getItem('nai.tab');sessionStorage.removeItem('nai.tab');if(t){go(t);toast('更新しました（'+VER+'）')}}catch(e){}
  navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{});
 })();
 </script>
