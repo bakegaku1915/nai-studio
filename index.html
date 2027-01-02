@@ -156,6 +156,7 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
 <main>
 
 <section id="p-gen" class="col">
+ <p id="liveN" class="lib mute" style="margin:0" role="status" hidden></p>
  <label><span class="row" style="align-items:center"><span style="flex:1">プロンプト</span><span class="mute" id="tp" style="flex:0 0 auto"></span></span><textarea id="prompt" placeholder="1girl, blue hair, rain, night, city lights"></textarea></label>
  <label>Quality Tags（画質タグ）<select id="qp"></select></label>
  <label class="inline"><input type="checkbox" id="tbg">背景透過（Transparent BG）</label>
@@ -1610,7 +1611,7 @@ async function runJobs(jobs,box,st,append,opt={}){
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
   let j0;try{j0=jobs.job?jobs.job(i):jobs[i]}catch(e){st(e.message,true);failed=true;break}
-  const lb=[j0.tag,j0.label].filter(Boolean).join('：');let j=j0;
+  if(j0.encOk)vst.ok=true;const lb=[j0.tag,j0.label].filter(Boolean).join('：');let j=j0;
   try{j={...j0,s:{...j0.s,prompt:resolveChunks(j0.s.prompt),negative:resolveChunks(j0.s.negative),chars:(j0.s.chars||[]).map(c=>({...c,prompt:resolveChunks(c.prompt),uc:resolveChunks(c.uc)}))}}}catch(e){st(e.message,true);failed=true;break}
   if(grd){const why=await guardStop(j.s,i,grd);if(ctl.signal.aborted)break;if(why){st(why+`\n${done}枚できています。「続きから」で、残りを作れます。`,true);failed=true;break}}
   st(`生成中 ${pg(i)}`+(lb?`（${lb}）`:''));
@@ -2533,31 +2534,54 @@ function chainSheet(){
 $('#mChain').onclick=chainSheet;
 /* 実行中のマクロ。list は始めた順で、途中で後ろに足せる。1枚ずつ、そのとき必要な分だけ作る */
 let RUN=null;
+/* 実行中に「生成」タブを変えたら、次の画像から使う。作っている途中の1枚と、できた画像はそのまま */
+const mLive=()=>LS.get('mlive',true),tabSig=()=>{const{seed,rseed,count,...x}=collect();return JSON.stringify(x)};
+const LIVEF=[['model','モデル',mdlName],['steps','ステップ',String],['scale','プロンプトガイダンス',String],['rescale','再調整',String],['sampler','サンプラー',v=>smpName(v)],['noise_schedule','ノイズスケジュール',String],['prompt','プロンプト'],['negative','ネガティブ'],['chars','キャラクタープロンプト'],['vibes','ポーション'],['crefs','キャラクター参照'],['i2i','画像から生成'],['qp','Quality Tags'],['ucp','UC Preset'],['extra','追加パラメータ']];
+function liveDiff(a,b,m){
+ const ks=new Set(m.lists.map(l=>l.key)),o=[],J=x=>JSON.stringify(x??null),num=(x,y,n,f)=>x.length===y.length&&x.every((v,i)=>v.id===y[i].id)&&x.some((v,i)=>v[f]!==y[i][f])?[n+' '+[...new Set(y.filter((v,i)=>v[f]!==x[i][f]).map(v=>ie2(v[f])))].join('・')]:[];
+ if(a.w!==b.w||a.h!==b.h)o.push(`サイズ ${b.w}×${b.h}`);
+ for(const[k,n,f]of LIVEF){if(ks.has(k)||J(a[k])===J(b[k]))continue;
+  if(k==='prompt'&&m.rep)continue;
+  if(k==='vibes'||k==='crefs'){const x=a[k]||[],y=b[k]||[],p=k==='vibes'?[...num(x,y,'情報抽出度','ie'),...num(x,y,'参照強度','str')]:[...num(x,y,'参照の強度','str'),...num(x,y,'忠実度','fid')];o.push(...(p.length?p:[n]));continue}
+  o.push(f?n+' '+f(b[k]):n)}
+ return o;
+}
+/* 次の1枚を作る前に呼ぶ。変わっていれば、残り全部に使う設定を入れ替える。文字の入力中は、終わるまで待つ */
+function liveTake(R,c){
+ const I=R.info.get(c),{m,q}=I;if(!mLive()||m.s||typing())return;
+ const sig=tabSig();if(sig===I.sig||sig===I.no)return;
+ const back=t=>{I.no=sig;R.note='⚠ '+t+'。前の設定のまま続けています';R.bad=true};
+ let n;try{n=mPrep(m)}catch(e){n={err:e.message}}if(n.err)return back(n.err);
+ const left=Math.min(c.n-c.done,3000),ec=s=>m.ga?encNeed(s,new Set).size:encM(m,s,left,c.from+c.done),add=ec(n.s)-ec(q.s);
+ if(add>0&&!R.encOk){if(!confirm(`変えた設定では、ポーションの変換に約${add*2} Anlasかかります（初回だけ）。\nこの設定でマクロを続けますか？\n「キャンセル」を押すと、前の設定のまま続けます。`))return back('ポーションの変換をやめました');R.encOk=true}
+ const d=liveDiff(q.s,n.s,m),o=costOf(q.s),w=costOf(n.s);I.q=n;I.sig=sig;I.no='';R.bad=false;
+ if(d.length)R.note=`✓ ${c.from+c.done+1}枚目から：${d.join('、')}`+(w.per>o.per?`（1枚 約${w.per} Anlas）`:'')+(add>0?`（変換 約${add*2} Anlas）`:'');
+}
 async function runChain(list,fresh,single){
  if(busy)return;
  if(!single&&!await gaReady(list.map(c=>MACROS.find(x=>x.id===c.id)))||busy)return;
  const info=new Map();
  for(const c of list){
   const m=MACROS.find(x=>x.id===c.id);if(!m)return toast('マクロが見つかりません');const q=mPrep(m);if(q.err)return toast(`「${m.name}」：${q.err}`);
-  info.set(c,{m,q,b0:c.done});
+  info.set(c,{m,q,b0:c.done,sig:tabSig()});
  }
  const size=c=>c.n-info.get(c).b0;
  const R=RUN={list,info,cur:null,gen:false,ms:0,sum:0,cnt:0,tj:0,at:0,work:0,saved:!single,
   save(){if(R.saved){CHAIN=R.list;saveChain()}},
   left:()=>Math.min(INF,R.list.reduce((a,c)=>a+c.n-c.done,0)),
-  add(c,m,q){info.set(c,{m,q,b0:0});R.list.push(c);R.saved=true;R.save();drawRun()},
+  add(c,m,q){info.set(c,{m,q,b0:0,sig:tabSig()});R.list.push(c);R.saved=true;R.save();drawRun()},
   drop(c){if(c===R.cur||c.done)return;R.list=R.list.filter(x=>x!==c);R.save();drawRun()},
   // 作りかけの1枚は仕上げてから次へ移る
   next(){const c=R.cur;if(!c)return;c.n=c.done+(R.gen?1:0);R.save();drawRun()}};
  const src={get length(){return Math.min(INF,R.list.reduce((a,c)=>a+size(c),0))},
   job(i){
    let c=null;for(const x of R.list){const z=size(x);if(i<z){c=x;break}i-=z}
-   const{m,q}=info.get(c),k=c.from+c.done;
+   liveTake(R,c);const{m,q}=info.get(c),k=c.from+c.done;
    if(c!==R.cur&&(!k||m.seed==null))m.seed=/^\d+$/.test(q.s.seed)?+q.s.seed:rnd();
    if(!m.ga&&c!==R.cur&&(!k||!m.run))m.run=nid();   // 比べるときに、どの回の画像かを見分ける
    R.cur=c;R.gen=true;R.tj=Date.now();drawRun();
    const p=m.ga==='mix'?[gaRoll(m.id,m.gk)]:mPicks(m,k),pl=p.map((x,z)=>pLab(m.lists[z],x));R.now=pl.join(', ');drawRun();
-   return{s:{...q.s,...mApply(m,q.base,q.s.chars,p),...mSet(m,q.s,p)},extra:extraOf(q.s),...(m.ga?{}:{mr:{id:m.id,run:m.run,name:m.name,k,keys:m.lists.filter(l=>l.key).map(l=>l.key)}}),label:m.ga==='mix'?'':pl.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?mSeed(m,k):rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
+   return{s:{...q.s,...mApply(m,q.base,q.s.chars,p),...mSet(m,q.s,p)},extra:extraOf(q.s),...(m.ga?{}:{mr:{id:m.id,run:m.run,name:m.name,k,keys:m.lists.filter(l=>l.key).map(l=>l.key)}}),label:m.ga==='mix'?'':pl.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?mSeed(m,k):rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000,encOk:R.encOk};
   }};
  if(fresh)[...$('#mres').children].forEach(dropCard);
  const tick=setInterval(()=>{const x=$('#mNow'),y=$('#mEnd');if(x)x.textContent=runNow();if(y)y.textContent=runEnd()},500);
@@ -2580,10 +2604,12 @@ function runEnd(){
  return`終了予想：${d?(d===1?'明日 ':`${e.getMonth()+1}/${e.getDate()} `):''}${e.getHours()}:${String(e.getMinutes()).padStart(2,'0')}ごろ（あと${t<60000?'1分以内':m<60?`約${m}分`:`約${Math.floor(m/60)}時間${m%60?m%60+'分':''}`}）`;
 }
 function drawRun(){
- const e=$('#mrun'),R=RUN;e.hidden=!R;if(!R){e.innerHTML='';return}
+ const e=$('#mrun'),R=RUN;{const n=$('#liveN');n.hidden=!R||!mLive();n.innerHTML=R?'マクロ実行中：ここで変えた設定は、次の画像から使います。'+(R.note?`<br><span${R.bad?' style="color:var(--bad)"':''}>${esc(R.note)}</span>`:''):''}
+ e.hidden=!R;if(!R){e.innerHTML='';return}
  const k=R.list.indexOf(R.cur),nx=R.list.slice(k+1).filter(c=>c.n>c.done),c=R.cur,nm=c=>esc(R.info.get(c).m.name);
- e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div><div>1枚の生成時間：${R.cnt?`直前 <b>${secT(R.ms)}</b>　<span class="mute">平均 ${secT(R.sum/R.cnt)}</span>`:'<span class="mute">1枚できると出ます</span>'}<br><span class="mute" id="mNow">${runNow()}</span><br><b id="mEnd">${runEnd()}</b></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
+ e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div><div>1枚の生成時間：${R.cnt?`直前 <b>${secT(R.ms)}</b>　<span class="mute">平均 ${secT(R.sum/R.cnt)}</span>`:'<span class="mute">1枚できると出ます</span>'}<br><span class="mute" id="mNow">${runNow()}</span><br><b id="mEnd">${runEnd()}</b></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${`<label class="inline"><input type="checkbox" id="mLv"${mLive()?' checked':''}>「生成」タブで変えた設定を、次の画像から使う</label>${R.note&&mLive()?`<div${R.bad?' style="color:var(--bad)"':''}>${esc(R.note)}</div>`:''}`}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
 }
+$('#mrun').onchange=e=>{if(e.target.id==='mLv'){LS.set('mlive',e.target.checked);drawRun()}};
 $('#mrun').onclick=e=>{const b=e.target.closest('button');if(!b||!RUN)return;if(b.id==='mNext'){RUN.next();toast('次のマクロに移ります')}else RUN.drop(RUN.list[+b.dataset.rm])};
 /* ---------- 項目の説明（「？」） ---------- */
 // [項目名, ひとことで, [[値, 説明]…], 迷ったら]
@@ -3449,7 +3475,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v85';let updN='',updGo=false,updAt=0;
+const VER='v86';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
