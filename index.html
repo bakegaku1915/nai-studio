@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<script src="ver.js" data-v="96"></script>
+<script src="ver.js" data-v="97"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -120,7 +120,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
 #shbadge.wait{background:#8a5a00}#show.ui #shbadge{top:calc(68px + env(safe-area-inset-top,0px))}
 #shsave.done{background:#1d7a4dcc}
 #shq{position:absolute;left:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;gap:6px}#shq button{min-height:52px;min-width:54px;padding:0 10px;opacity:.8;font-weight:700}#shq .on{opacity:1}#shq [data-h=fav2].on{background:#b3264acc}#shq [data-h=bad].on{background:#a35a00dd}
-.bdm{position:absolute;right:4px;bottom:4px;background:#a35a00;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;z-index:1}.bdm[hidden]{display:none}.svt{position:absolute;left:4px;bottom:4px;background:#000a;color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
+.bdm{position:absolute;right:4px;bottom:4px;background:#a35a00;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;z-index:1}.bdm[hidden]{display:none}.vst{display:flex;gap:8px;align-items:center}.vst input{flex:1;min-width:0}.vst button{flex:none;min-width:40px;min-height:36px;padding:0}.svt{position:absolute;left:4px;bottom:4px;background:#000a;color:#fff;border-radius:4px;padding:0 5px;font-size:12px}
 #shok{position:absolute;left:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;background:#000c;color:#fff;border-radius:8px;padding:6px 12px 6px 6px;font-size:13px;pointer-events:none}
 #shok img{width:40px;height:40px;object-fit:cover;border-radius:4px}
 #shinfo{position:absolute;left:12px;right:12px;bottom:calc(140px + env(safe-area-inset-bottom,0px));max-height:5em;overflow:hidden;background:#0009;color:#fff;border-radius:8px;padding:6px 10px;font-size:12.5px;overflow-wrap:anywhere;pointer-events:none}
@@ -2230,9 +2230,10 @@ function rvEnc(m,s,n){
 /* マクロ専用のモデル（md）とサイズ（sz）。空なら「生成」タブ（または保存した設定）のものを使う。「生成」タブの値は変えない */
 /* vb：マクロ専用に選んだポーションのid（空の並び＝1つも使わない、無し＝「生成」タブと同じ）。情報抽出度と参照強度は、ポーションの今の値を使う */
 const mVb=m=>m&&Array.isArray(m.vb)&&!(window.NOF&&NOF('mvib'))?m.vb:null;
-const mOwn=m=>{const o={},b=mVb(m);if(b)o.vibes=VIBES.filter(v=>b.includes(v.id)).map(v=>({id:v.id,name:v.name,ie:v.ie,str:v.str}));if(window.NOF&&NOF('mset'))return o;if(m.md)o.model=m.md;if(m.sz)[o.w,o.h]=m.sz.split('x').map(Number);return o};
+const mVv=(m,v)=>{const x=!(window.NOF&&NOF('mvv'))&&m.vv&&m.vv[v.id];return x?{ie:v.src?x.ie:v.ie,str:x.str}:{ie:v.ie,str:v.str}};   // 元画像がないポーションは、変換済みの抽出度しか使えない
+const mOwn=m=>{const o={},b=mVb(m);if(b)o.vibes=VIBES.filter(v=>b.includes(v.id)).map(v=>({id:v.id,name:v.name,...mVv(m,v)}));if(window.NOF&&NOF('mset'))return o;if(m.md)o.model=m.md;if(m.sz)[o.w,o.h]=m.sz.split('x').map(Number);return o};
 const mBase=(m,b)=>({...(b||m.s||collect()),...mOwn(m)}),ownSig=m=>(m.neg||'')+JSON.stringify(mOwn(m));
-const ownSay=m=>{const o=mOwn(m),l=[];if(o.model)l.push('モデル '+esc(mdlName(o.model)));if(o.w)l.push(`サイズ ${o.w}×${o.h}`);if(o.vibes)l.push('ポーション '+(o.vibes.map(v=>esc(v.name)).join('、')||'使わない'));return l.length?`<br>このマクロの${l.join('・')}`:''};
+const ownSay=m=>{const o=mOwn(m),l=[];if(o.model)l.push('モデル '+esc(mdlName(o.model)));if(o.w)l.push(`サイズ ${o.w}×${o.h}`);if(o.vibes)l.push('ポーション '+(o.vibes.map(v=>esc(v.name)+(m.vv&&m.vv[v.id]&&!(window.NOF&&NOF('mvv'))?`（抽出 ${ie2(v.ie)}・強度 ${ie2(v.str)}）`:'')).join('、')||'使わない'));return l.length?`<br>このマクロの${l.join('・')}`:''};
 /* 選ぶ欄。作成画面とガチャの設定画面の両方で使う */
 function ownHtml(md,sz){
  if(window.NOF&&NOF('mset'))return'';md=md||'';sz=sz||'';
@@ -2245,7 +2246,10 @@ const ownRead=el=>{const a=el.querySelector('[name=md]'),b=el.querySelector('[na
 document.addEventListener('input',e=>{const b=e.target.closest&&e.target.closest('.ownM');if(!b)return;const o=ownRead(b);b.querySelector('[data-cz]').hidden=b.querySelector('[name=sz]').value!=='custom';const[w,h]=(o.sz||'0x0').split('x').map(Number),n=b.querySelector('[data-oz]');n.hidden=w*h<=1048576;n.textContent='このサイズは、OpusでもAnlasを使います'});
 const negSay=m=>m.neg?`<br>このマクロのネガティブ：${esc(m.neg.length>60?m.neg.slice(0,60)+'…':m.neg)}`:'';
 const rvSay=m=>m.rv&&m.rv.on?`<br>🎛 設定も変える（1枚ごとに${m.rv.c?m.rv.c+'つ':'全部'}）：${Object.keys(RVK).filter(k=>m.rv.it[k]&&m.rv.it[k].on).map(k=>{const x=m.rv.it[k],l=rvVals(k,x);return esc(SETK[k]&&SETK[k].s||rvName(k))+(x.rg?l.length>1?` ${l[0]}〜${l.at(-1)}`:' '+(l[0]??''):` ${l.length}種類`)}).join('、')||'なし'}`:'';
-const cleanM0=m=>({...(Array.isArray(m.vb)?{vb:[...new Set(m.vb.map(String))].slice(0,16)}:{}),...(String(m.md||'').trim()?{md:String(m.md).trim()}:{}),...(/^\d+x\d+$/.test(m.sz||'')?{sz:m.sz}:{}),...(String(m.neg||'').trim()?{neg:String(m.neg).trim()}:{}),...(rvClean(m.rv)?{rv:rvClean(m.rv)}:{}),...(m.ga==='mix'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),...(m.gs?{gs:1}:{}),...(m.ga==='mix'&&m.gk&&m.gk!=='mix'?{gk:String(m.gk),gkn:String(m.gkn||'')}:{}),...(m.ga&&String(m.add||'').trim()?{add:String(m.add).trim(),...(m.ap==='pre'?{ap:'pre'}:{})}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),...(m.run?{run:String(m.run)}:{}),lists:m.lists.map(l=>({...(SETK[l.key]?{key:l.key,...(Array.isArray(l.rg)?{rg:l.rg.slice(0,3).map(Number)}:{}),...(l.tg?{tg:String(l.tg),tgn:String(l.tgn||'')}:{})}:{}),name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
+/* vv：マクロ専用の値 {ポーションのid:{ie：情報抽出度, str：参照強度}}。無いものはポーションの今の値 */
+const vvOne=x=>({ie:+ie2(Math.max(.01,Math.min(1,+x.ie||1))),str:+ie2(Math.max(-1,Math.min(1,+x.str||.01)))||.01});
+const vvClean=v=>{const o={};if(v&&typeof v==='object')for(const k of Object.keys(v).slice(0,100))if(v[k]&&typeof v[k]==='object')o[k]=vvOne(v[k]);return Object.keys(o).length?o:null};
+const cleanM0=m=>({...(Array.isArray(m.vb)?{vb:[...new Set(m.vb.map(String))].slice(0,16)}:{}),...(vvClean(m.vv)?{vv:vvClean(m.vv)}:{}),...(String(m.md||'').trim()?{md:String(m.md).trim()}:{}),...(/^\d+x\d+$/.test(m.sz||'')?{sz:m.sz}:{}),...(String(m.neg||'').trim()?{neg:String(m.neg).trim()}:{}),...(rvClean(m.rv)?{rv:rvClean(m.rv)}:{}),...(m.ga==='mix'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),...(m.gs?{gs:1}:{}),...(m.ga==='mix'&&m.gk&&m.gk!=='mix'?{gk:String(m.gk),gkn:String(m.gkn||'')}:{}),...(m.ga&&String(m.add||'').trim()?{add:String(m.add).trim(),...(m.ap==='pre'?{ap:'pre'}:{})}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),...(m.run?{run:String(m.run)}:{}),lists:m.lists.map(l=>({...(SETK[l.key]?{key:l.key,...(Array.isArray(l.rg)?{rg:l.rg.slice(0,3).map(Number)}:{}),...(l.tg?{tg:String(l.tg),tgn:String(l.tgn||'')}:{})}:{}),name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
 let MACROS=LS.get('macros',[]).map(cleanM),MED=null;
 const saveM=()=>LS.set('macros',MACROS);
 const mTotal=m=>m.mode==='rand'?mLim(m):(m.lists.length?(m.mode==='zip'?Math.max(...m.lists.map(l=>l.items.length)):m.lists.reduce((a,l)=>a*l.items.length,1)):1)*m.n;
@@ -2314,22 +2318,27 @@ function swSheet(){
 $('#mSw').onclick=swSheet;
 let rvUrls=[];
 /* 使うポーションを、マクロの今の中身と、実行中の控えの両方に入れる */
-function setVb(id,vb){
- const m=MACROS.find(x=>x.id===id),put=x=>{if(vb)x.vb=vb.slice();else delete x.vb};if(!m)return false;put(m);if(MED&&MED.id===id)put(MED);
+function setVb(id,vb,vv){
+ const m=MACROS.find(x=>x.id===id),put=x=>{if(vb)x.vb=vb.slice();else delete x.vb;if(vv!==undefined){const c=vvClean(vv);if(vb&&c)x.vv=c;else delete x.vv}};if(!m)return false;put(m);if(MED&&MED.id===id)put(MED);
  if(RUN)for(const c of RUN.list){const i=c.id===id&&RUN.info.get(c);if(i&&i.m!==m)put(i.m)}saveM();return true;
 }
 function vibSheet(id){
  const m=MACROS.find(x=>x.id===id);if(!m)return;let own=!!mVb(m),ids=new Set(mVb(m)||(m.s?(m.s.vibes||[]).map(v=>v.id):VIBES.filter(v=>v.on).map(v=>v.id)));
  rvUrls.forEach(u=>URL.revokeObjectURL(u));rvUrls=[];const th=v=>{if(!v.thumb)return'';const u=URL.createObjectURL(v.thumb);rvUrls.push(u);return`<img src="${u}" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:6px;flex:none">`};
  const q=(()=>{try{return eff({...(m.s||collect()),...mOwn({...m,vb:null})}).model}catch(e){return''}})(),run=RUN&&RUN.list.some(c=>c.id===id&&c.n>c.done);
+ const own2=!(window.NOF&&NOF('mvv')),val=new Map(VIBES.map(v=>[v.id,{...(!m.vb&&m.s&&(m.s.vibes||[]).find(x=>x.id===v.id)||mVv(m,v))}]));
+ const sl=(v,f,n,a)=>{const x=val.get(v.id)[f],no=f==='ie'&&!v.src;return`<label style="gap:0"><span class="bar"><span style="flex:1">${n}${no?'（元画像がないため変えられません）':''}</span><b>${ie2(x)}</b></span><span class="vst"><button type="button" data-vd="-1" aria-label="${n}を下げる"${no?' disabled':''}>−</button><input type="range" data-vf="${f}" min="${Math.min(a,x)}" max="1" step="0.01" value="${x}" aria-label="${n}"${no?' disabled':''}><button type="button" data-vd="1" aria-label="${n}を上げる"${no?' disabled':''}>＋</button></span></label>`};
  const el=sheet(`<h2 style="margin-top:0">🧪 「${esc(m.name)}」のポーション</h2><div class="col"><label>使うポーション<select id="vbS"><option value="">${m.s?'このマクロに保存した設定のまま':'「生成」タブと同じ'}</option><option value="1"${own?' selected':''}>このマクロ専用に選ぶ</option></select></label>
- <div id="vbL" class="col" style="gap:8px">${VIBES.map(v=>`<label class="inline" style="gap:10px;min-height:52px"><input type="checkbox" value="${esc(v.id)}"${ids.has(v.id)?' checked':''}>${th(v)}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(v.name)}<br><span class="mute">情報抽出度 ${ie2(v.ie)}・参照強度 ${ie2(v.str)}</span></span></label>`).join('')||'<p class="mute" style="margin:0">ポーションがまだありません。「生成」タブで追加してください。</p>'}</div>
+ <div id="vbL" class="col" style="gap:8px">${VIBES.map(v=>`<div class="lib" data-vp="${esc(v.id)}" style="gap:4px;padding:6px 10px"><label class="inline" style="gap:10px;min-height:52px"><input type="checkbox" value="${esc(v.id)}"${ids.has(v.id)?' checked':''}>${th(v)}<span style="flex:1;min-width:0;overflow-wrap:anywhere">${esc(v.name)}${own2?'':`<br><span class="mute">情報抽出度 ${ie2(v.ie)}・参照強度 ${ie2(v.str)}</span>`}</span></label>${own2?`<div class="col" data-vs style="gap:4px">${sl(v,'ie','情報抽出度',.01)}${sl(v,'str','参照強度',.01)}</div>`:''}</div>`).join('')||'<p class="mute" style="margin:0">ポーションがまだありません。「生成」タブで追加してください。</p>'}</div>
  <p class="mute" id="vbN" style="margin:0"></p>${noVibe(q)?'<p style="margin:0;color:var(--bad)">今のモデル（V5）では、ポーションは使われません。V4.5などを選ぶと使われます。</p>':''}
  <button id="vbOk" class="pri" style="min-height:48px">保存</button></div>`);
- const draw=()=>{own=!!el.querySelector('#vbS').value;const L=el.querySelector('#vbL');L.hidden=!own;ids=new Set([...L.querySelectorAll('input:checked')].map(i=>i.value));
-  el.querySelector('#vbN').textContent=own?`${ids.size}個を使います。${ids.size?'':'チェックがないので、ポーションなしで作ります。'}「生成」タブのチェックは変わりません。情報抽出度と参照強度は、「生成」タブで決めた値を使います。`:m.s?'':'「生成」タブでチェックを入れたポーションを使います。'};
+ const draw=()=>{own=!!el.querySelector('#vbS').value;const L=el.querySelector('#vbL');L.hidden=!own;ids=new Set([...L.querySelectorAll('input:checked')].map(i=>i.value));L.querySelectorAll('[data-vs]').forEach(d=>d.hidden=!ids.has(d.closest('[data-vp]').dataset.vp));
+  el.querySelector('#vbN').textContent=own?`${ids.size}個を使います。${ids.size?'':'チェックがないので、ポーションなしで作ります。'}「生成」タブのチェック${own2?'と値は変わりません。情報抽出度は、初めての値にすると約2 Anlasかかります。':'は変わりません。情報抽出度と参照強度は、「生成」タブで決めた値を使います。'}`:m.s?'':'「生成」タブでチェックを入れたポーションを使います。'};
  el.querySelector('.col').addEventListener('change',draw);draw();
- el.querySelector('#vbOk').onclick=()=>{draw();if(own&&ids.size>16)return toast('ポーションは16枚までです');closeSheet();if(!setVb(id,own?[...ids]:null))return toast('マクロが見つかりません');drawM();drawRun();toast(run&&RUN?'保存しました。次に作る画像から使います':'保存しました')};
+ const put=(i,x)=>{const f=i.dataset.vf;x=+ie2(Math.max(+i.min,Math.min(1,x)))||.01;i.value=x;val.get(i.closest('[data-vp]').dataset.vp)[f]=x;i.closest('label').querySelector('b').textContent=ie2(x)};
+ el.querySelector('.col').addEventListener('input',e=>{if(e.target.dataset.vf)put(e.target,+e.target.value)});
+ el.querySelector('#vbL').addEventListener('click',e=>{const b=e.target.closest('[data-vd]');if(!b)return;e.preventDefault();const i=b.parentElement.querySelector('input');put(i,+i.value+b.dataset.vd/100)});
+ el.querySelector('#vbOk').onclick=()=>{draw();if(own&&ids.size>16)return toast('ポーションは16枚までです');closeSheet();if(!setVb(id,own?[...ids]:null,own2?own?Object.fromEntries([...ids].map(i=>[i,val.get(i)])):null:undefined))return toast('マクロが見つかりません');drawM();drawRun();toast(run&&RUN?'保存しました。次に作る画像から使います':'保存しました')};
 }
 function rvSheet(id){
  const m=MACROS.find(x=>x.id===id);if(!m)return;const D=rvClean(m.rv)||{on:true,c:1,it:{}};if(!m.rv)D.on=true;
@@ -2919,20 +2928,22 @@ function lvPanel(){
  const L=LV,p=$('#lvp');if(!L)return;const K=lvLock();L.key=JSON.stringify(K);L.urls.forEach(URL.revokeObjectURL);L.urls=[];const y=p.scrollTop,ng=k=>K.all&&K.all!=='off'?' ':K.k[k]||'';
  const sl=(at,n,v,a,b,st,no,f)=>`<div${no?' aria-disabled="true"':''}><div class="ls" ${at} data-st="${st}"><span>${n}</span><button data-d="-1" aria-label="${n}を下げる"${no?' disabled':''}>−</button><input type="range" min="${a}" max="${b}" step="${st}" value="${v}" aria-label="${n}"${no?' disabled':''}><button data-d="1" aria-label="${n}を上げる"${no?' disabled':''}>＋</button><b>${f(v)}</b></div>${no.trim()?`<div class="mute">${esc(no)}</div>`:''}</div>`;
  const se=(k,n,id)=>`<label${ng(k)?' aria-disabled="true"':''}>${n}${ng(k).trim()?`<span class="mute">${esc(ng(k))}</span>`:''}<select data-sel="${id}"${ng(k)?' disabled':''}>${$('#'+id).innerHTML.replace(/ selected(="")?/g,'')}</select></label>`;
- const vOn=v=>K.vb?K.vb.includes(v.id):!!v.on,V=[...VIBES].sort((a,b)=>vOn(b)-vOn(a)),nv=noVibe(K.model),un=K.vb?K.k.vibes||'':ng('vibes');
+ const vx=v=>K.vb?mVv(MACROS.find(x=>x.id===K.id)||{},v):v,vOn=v=>K.vb?K.vb.includes(v.id):!!v.on,V=[...VIBES].sort((a,b)=>vOn(b)-vOn(a)),nv=noVibe(K.model),un=K.vb?K.k.vibes||'':ng('vibes');
  p.innerHTML=`${K.all==='off'?'<div class="col" style="gap:6px"><span>「変えた設定を、次の画像から使う」がオフです。</span><button data-v="mlon">オンにする</button></div>':K.all?`<div>${esc(K.all)}</div>`:''}
  ${sl('data-k="steps"','ステップ',+$('#steps').value||23,1,50,1,ng('steps'),String)}<div class="mute" id="lvW"${+$('#steps').value>28?'':' hidden'}>29以上は、OpusでもAnlasを使います</div>
  ${sl('data-k="scale"','ガイダンス',+$('#scale').value,0,10,.1,ng('scale'),String)}${sl('data-k="rescale"','再調整',+$('#rescale').value||0,0,1,.02,ng('rescale'),String)}
  <div class="l2">${se('sampler','サンプラー','sampler')}${se('noise_schedule','ノイズ','noise')}</div>
- <b>ポーション</b>${nv?'<div class="mute">V5では、ポーションを使えません。</div>':!V.length?'<div class="mute">まだありません。「生成」タブで追加できます。</div>':`<div class="mute">情報抽出度は、初めての値にするたびに約2 Anlasかかります。参照強度はかかりません。${K.vb?'<br>チェックは、このマクロだけに入ります。':''}${un.trim()?'<br>'+esc(un):''}</div>`+V.map(v=>{const u=v.thumb?URL.createObjectURL(v.thumb):'';if(u)L.urls.push(u);const fx=!v.src&&isV4(K.model);
-  return`<div class="lp" data-pv="${esc(v.id)}"><label class="inline">${u?`<img src="${u}" alt="">`:''}<input type="checkbox" data-pon${vOn(v)?' checked':''}${un?' disabled':''}><span style="overflow-wrap:anywhere">${esc(v.name)}</span></label>${vOn(v)?sl('data-p="ie"','情報抽出度',v.ie,.01,1,.01,ng('vie')||(fx?'元画像がないため変えられません':''),ie2)+sl('data-p="str"','参照強度',v.str,Math.min(.01,v.str),1,.01,ng('vstr'),ie2):''}</div>`}).join('')}`;
+ <b>ポーション</b>${nv?'<div class="mute">V5では、ポーションを使えません。</div>':!V.length?'<div class="mute">まだありません。「生成」タブで追加できます。</div>':`<div class="mute">情報抽出度は、初めての値にするたびに約2 Anlasかかります。参照強度はかかりません。${K.vb?`<br>${window.NOF&&NOF('mvv')?'チェック':'チェックと値'}は、このマクロだけに入ります。`:''}${un.trim()?'<br>'+esc(un):''}</div>`+V.map(v=>{const u=v.thumb?URL.createObjectURL(v.thumb):'';if(u)L.urls.push(u);const fx=!v.src&&isV4(K.model);
+  return`<div class="lp" data-pv="${esc(v.id)}"><label class="inline">${u?`<img src="${u}" alt="">`:''}<input type="checkbox" data-pon${vOn(v)?' checked':''}${un?' disabled':''}><span style="overflow-wrap:anywhere">${esc(v.name)}</span></label>${vOn(v)?sl('data-p="ie"','情報抽出度',vx(v).ie,.01,1,.01,ng('vie')||(fx?'元画像がないため変えられません':''),ie2)+sl('data-p="str"','参照強度',vx(v).str,Math.min(.01,vx(v).str),1,.01,ng('vstr'),ie2):''}</div>`}).join('')}`;
  for(const id of['sampler','noise'])p.querySelector(`[data-sel=${id}]`).value=$('#'+id).value;p.scrollTop=y;
 }
 /* つまみの値を入れる。fin：指を離したとき（情報抽出度は変換にAnlasがかかるので、離すまで入れない） */
 function lvVal(ls,v,fin){
  const i=ls.querySelector('input'),st=+ls.dataset.st;v=+(Math.round(Math.max(+i.min,Math.min(+i.max,v))/st)*st).toFixed(2);i.value=v;const k=ls.dataset.k,f=ls.dataset.p,b=ls.querySelector('b');b.textContent=f?ie2(v):String(v);
  if(k){setNum(k,v);if(k==='rescale')rescaleTouched();if(k==='steps')$('#lvW').hidden=v<29;return persistForm()}
- if(f==='ie'&&!fin)return;const x=VIBES.find(y=>y.id===ls.closest('[data-pv]').dataset.pv);if(!x)return;x[f]=v||.01;vSaveLater(x);persistForm();if(fin)drawVibes();
+ if(f==='ie'&&!fin)return;const x=VIBES.find(y=>y.id===ls.closest('[data-pv]').dataset.pv);if(!x)return;
+ const K=lvLock();if(K.vb&&!(window.NOF&&NOF('mvv'))){if(!fin)return;const M=MACROS.find(y=>y.id===K.id);if(M)setVb(K.id,K.vb,{...M.vv,[x.id]:{...mVv(M,x),[f]:v||.01}});return}
+ x[f]=v||.01;vSaveLater(x);persistForm();if(fin)drawVibes();
 }
 {const e=$('#lv');let X=null,moved=0;
  e.addEventListener('input',x=>{if(x.target.type==='range')lvVal(x.target.closest('.ls'),+x.target.value,false)});
@@ -3848,7 +3859,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする（手順は CLAUDE.md）。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v96';let updN='',updGo=false,updAt=0;
+const VER='v97';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
