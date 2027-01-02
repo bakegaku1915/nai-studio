@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<script src="ver.js" data-v="98"></script>
+<script src="ver.js" data-v="99"></script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e1220">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -1621,9 +1621,19 @@ async function guardStop(s,i,g){
  if(need()>a)return `Anlasが足りなくなるため、止めました（次の1枚に約${need()}、残り${Math.max(0,a).toLocaleString('ja-JP')}）。`;
  g.last=need();return '';
 }
+/* ステップが29以上のときの確認。始める前と、実行中に28以下から上げたときに聞く */
+const stOver=n=>n>28&&!(window.NOF&&NOF('st29'));
+const stAsk=(n,w='このまま生成しますか？')=>!stOver(n)||confirm(`ステップ数が${n}になっています。\n29以上は、OpusでもAnlasを使います。\n\n${w}`);
+const jobSt=j=>+((j.extra||{}).steps||eff(j.s).steps)||0;
+/* マクロで出ることのある、いちばん大きいステップ数（順に変える分と、1枚ごとに変える分も見る） */
+function mStMax(m,q){
+ const x=+extraOf(q.s).steps;if(x)return x;if(isEco(q.s.model))return 0;const l=m.lists.find(l=>l.key==='steps'),a=l?l.items.map(Number):[+q.s.steps],M=MACROS.find(y=>y.id===m.id)||m;
+ if(M.rv&&M.rv.on){const k=rvUse({...m,rv:M.rv},q.s).ok.get('steps');if(k)a.push(...k.map(Number))}return Math.max(...a);
+}
 async function runJobs(jobs,box,st,append,opt={}){
  const token=(LS.get('token','')||'').trim();
  if(!token){toast('先にトークンを設定してください');go('set');return}
+ if(Array.isArray(jobs)&&!stAsk(Math.max(0,...jobs.map(jobSt))))return;
  if(!opt.confirmed&&jobs.length>8&&!confirm(jobs.length+'枚を生成します。プランによってはAnlasを使います。よろしいですか？'))return;
  setBusy(true);ctl=new AbortController();st('');opt.onStart&&opt.onStart();
  let lock=null;if(opt.wake)try{lock=await navigator.wakeLock.request('screen')}catch(e){}
@@ -2366,7 +2376,9 @@ function rvSheet(id){
  q('#rvS').onclick=()=>{read();
   if(D.on){const on=Object.keys(RVK).filter(k=>D.it[k].on);if(!on.length)return toast('変えたいものにチェックを入れてください');
    const z=on.find(k=>!rvVals(k,D.it[k]).length);if(z)return toast(`「${rvName(z)}」は、${D.it[z].rg?'数字を確かめてください':'使うものを1つ以上選んでください'}`);const y=on.find(k=>D.it[k].rg&&rvVals(k,D.it[k]).length>200);if(y)return toast(`「${rvName(y)}」は200通りまでです`)}
-  const M=MACROS.find(x=>x.id===id);if(!M)return closeSheet();M.rv=rvClean(D);saveM();closeSheet();drawM();toast(!D.on?'オフにしました':RUN&&RUN.list.some(c=>c.id===id)?'保存しました。次の画像から使います':'保存しました')};
+  const M=MACROS.find(x=>x.id===id);if(!M)return closeSheet();
+  if(D.on&&D.it.steps.on&&RUN&&RUN.list.some(c=>c.id===id)&&!stAsk(Math.max(...rvVals('steps',D.it.steps).map(Number)),'実行中のマクロに、この設定を使いますか？'))return;
+  M.rv=rvClean(D);saveM();closeSheet();drawM();toast(!D.on?'オフにしました':RUN&&RUN.list.some(c=>c.id===id)?'保存しました。次の画像から使います':'保存しました')};
 }
 /* ---------- できた画像を比べる ----------
    同じ回の画像を、作った順に並べる。「切り替え」は同じ場所に重ねて1枚ずつ、「一覧」は並べて見る */
@@ -2775,6 +2787,7 @@ async function startMacro(m,first){
  const last=add&&[...RUN.list].reverse().find(c=>c.id===m.id),pos=first||m.mode==='rand'?0:last?last.from+last.n:m.pos,from=pos>0&&pos<total?pos:0;
  const n=Math.min(mLim(m),total-from,INF),c={id:m.id,sig:mSig(m),from,n,done:0};
  hisWarn($('#p-batch'),add?Math.min(INF,RUN.left()+n):n);
+ if(add&&!stAsk(mStMax(m,q),`「${m.name}」を追加しますか？`))return;if(add&&!RUN)return;
  if(add){RUN.add(c,m,q);return toast(`「${m.name}」を次に追加しました`)}
  runChain([c],true,true);
  if(RUN){toast(`「${m.name}」を始めました（${nText(n)}）`);$('#mrun').scrollIntoView({block:'center'})}
@@ -2824,6 +2837,7 @@ function liveTake(R,c){
  let n;try{n=mPrep(m,tab?null:I.tab)}catch(e){n={err:e.message}}if(n.err)return back(n.err);
  const left=Math.min(c.n-c.done,3000),ec=s=>encAll(m,s,left,c.from+c.done),add=ec(n.s)-ec(q.s);
  if(add>0&&!R.encOk){if(!confirm(`変えた設定では、ポーションの変換に約${add*2} Anlasかかります（初回だけ）。\nこの設定でマクロを続けますか？\n「キャンセル」を押すと、前の設定のまま続けます。`))return back('ポーションの変換をやめました');R.encOk=true}
+ if(stOver(mStMax(m,n))&&!stOver(mStMax(m,q))&&!stAsk(mStMax(m,n),'次の画像から、この設定で続けますか？\n「キャンセル」を押すと、前の設定のまま続けます。'))return back('ステップ数を29以上にするのをやめました');
  const d=liveDiff(q.s,n.s,m),o=costOf(q.s),w=costOf(n.s);I.q=n;I.sig=sig;I.own=own;if(tab)I.tab=collect();I.no='';R.bad=false;
  if(d.length)R.note=`✓ ${c.from+c.done+1}枚目から：${d.join('、')}`+(w.per>o.per?`（1枚 約${w.per} Anlas）`:'')+(add>0?`（変換 約${add*2} Anlas）`:'');
 }
@@ -2835,6 +2849,7 @@ async function runChain(list,fresh,single){
   const m=MACROS.find(x=>x.id===c.id);if(!m)return toast('マクロが見つかりません');const q=mPrep(m);if(q.err)return toast(`「${m.name}」：${q.err}`);
   info.set(c,{m,q,b0:c.done,sig:tabSig(m),own:ownSig(m),tab:m.s||collect()});
  }
+ {const z=[...info.values()].map(i=>[mStMax(i.m,i.q),i.m.name]).sort((a,b)=>b[0]-a[0])[0];if(z&&!stAsk(z[0],`「${z[1]}」を始めますか？`))return}
  const size=c=>c.n-info.get(c).b0;
  const R=RUN={list,info,cur:null,gen:false,ms:0,sum:0,cnt:0,tj:0,at:0,work:0,saved:!single,
   save(){if(R.saved){CHAIN=R.list;saveChain()}},
@@ -3863,7 +3878,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする（手順は CLAUDE.md）。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v98';let updN='',updGo=false,updAt=0;
+const VER='v99';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
