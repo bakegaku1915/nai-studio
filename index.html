@@ -1510,7 +1510,9 @@ async function restoreShown(){
   const all=(await dbAll()).sort((a,b)=>b.createdAt-a.createdAt),by=new Map(all.map(r=>[r.id,r])),has=new Set([...$('#res').children].map(c=>c.dataset.id));
   for(const rec of all)if(rec.settings.grp)GRP.add(rec.settings.grp);
   for(const rec of all)if(!has.has(rec.id))showResult(rec,$('#res'),true);
-  for(const b of KEEP)for(const id of sh[b]||[])if(by.has(id))showResult(by.get(id),$('#'+b),true);
+  for(const b of KEEP){
+   const l=(sh[b]||[]).filter(id=>by.has(id)).map(id=>by.get(id));if(b==='mres')l.sort((a,b)=>b.createdAt-a.createdAt);   // マクロの画像は新しい順
+   for(const rec of l)showResult(rec,$('#'+b),true)}
   shownReady=true;saveShown();
  }catch(e){shownReady=true}
 }
@@ -1595,7 +1597,7 @@ async function runJobs(jobs,box,st,append,opt={}){
    },opt.retry,ctl.signal,m=>st(m+`（${pg(i)}）`));
    msSum+=genMs;msN++;
    for(const b of blobs){const rec=await keepRec(b,j.s,j.seed,j.label,genMs);showResult(rec,box,append);opt.onRec&&opt.onRec(rec);done++}
-   if(opt.keep)while(box.children.length>opt.keep)dropCard(box.firstElementChild);   // 並べすぎると重くなるので、古いものは履歴だけに残す
+   if(opt.keep)while(box.children.length>opt.keep)dropCard(append?box.firstElementChild:box.lastElementChild);   // 並べすぎると重くなるので、古いものは履歴だけに残す
    HTAGS=null;
    opt.onDone&&opt.onDone(i);
   }catch(e){st(explain(e)+(vst.raw&&e instanceof ApiError?'\n\nポーションを正しく使うには、中継サーバーの更新が必要です。「設定」タブの「中継サーバーの更新」を開いてください。':''),e.name!=='AbortError');failed=true;break}
@@ -2342,7 +2344,7 @@ async function runChain(list,fresh,single){
  if(fresh)[...$('#mres').children].forEach(dropCard);
  const tick=setInterval(()=>{const x=$('#mNow');if(x)x.textContent=runNow()},500);
  try{
-  await runJobs(src,$('#mres'),stFn($('#mst')),true,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,onStart:()=>{
+  await runJobs(src,$('#mres'),stFn($('#mst')),false,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,onStart:()=>{
    if(single&&list[0].from===0&&info.get(list[0]).m.mode!=='rand')info.get(list[0]).m.pos=0;R.save();saveM();drawM();drawRun()},onDone:()=>{
    const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;R.ms=genMs;R.sum+=genMs;R.cnt++;if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
  }finally{clearInterval(tick);RUN=null;if(R.saved&&!chainLeft().length){CHAIN=null;saveChain()}drawRun();drawM()}
