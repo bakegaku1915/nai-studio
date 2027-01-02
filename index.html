@@ -991,7 +991,7 @@ async function vibeParams(s,token,signal,st,say){
  }else{
   const need=list.filter(({x,v})=>v.src&&!v.enc[key+'|'+ie2(x.ie)]);
   if(need.length&&!st.ok){
-   if(!confirm(`ポーション${need.length}枚を変換します。\n初回だけ、合計 約${need.length*2} Anlas かかります（同じ画像・同じ情報抽出度なら次からは無料）。\nよろしいですか？`))throw new Error('ポーションの変換をやめました');
+   const en=Math.max(need.length,st.enc||0);if(!confirm(`ポーションを${en}回変換します。\n初回だけ、合計 約${en*2} Anlas かかります（同じ画像・同じ情報抽出度なら次からは無料）。\nよろしいですか？`))throw new Error('ポーションの変換をやめました');
    st.ok=true;
   }
   const imgs=[];
@@ -1606,7 +1606,7 @@ async function runJobs(jobs,box,st,append,opt={}){
  setBusy(true);ctl=new AbortController();st('');opt.onStart&&opt.onStart();
  let lock=null;if(opt.wake)try{lock=await navigator.wakeLock.request('screen')}catch(e){}
  const pg=i=>jobs.length>=INF?`${i+1}枚目`:`${i+1}/${jobs.length}`;   // 途中で増えることがあるので、毎回数える
- let done=0,failed=false,msSum=0,msN=0;const vst={memo:new Map()},grd=opt.guard?guardNew():null;
+ let done=0,failed=false,msSum=0,msN=0;const vst={memo:new Map(),enc:opt.enc||0},grd=opt.guard?guardNew():null;
  for(let i=0;i<jobs.length;i++){
   if(ctl.signal.aborted)break;
   let j0;try{j0=jobs.job?jobs.job(i):jobs[i]}catch(e){st(e.message,true);failed=true;break}
@@ -2047,6 +2047,32 @@ const SETK={
  rescale:{n:'ガイダンスの再調整',lo:0,hi:1,st:.01,d:[0,1,.1],h:'0〜1なので、0.1ずつ変えるのが目安です。'},
  sampler:{n:'サンプラー',o:()=>[...$('#sampler').options].map(o=>[o.value,o.textContent]).filter(([v])=>v!=='ddim_v3'||!isV4($('#model').value))},
  noise_schedule:{n:'ノイズスケジュール',o:()=>[...$('#noise').options].map(o=>[o.value,o.textContent])}};
+/* ポーションなど、使っている画像の側の数値。t：どの並び（vibes・crefs・i2i）、f：その中の項目、s：画像に付ける短い名前 */
+Object.assign(SETK,{
+ vie:{n:'ポーションの情報抽出度',s:'情報抽出度',t:'vibes',f:'ie',lo:.01,hi:1,st:.01,d:[.2,1,.2],h:'0.01〜1。まだ変換していない値は、初回だけ1つにつき約2 Anlasかかります。細かく刻むほど増えます。'},
+ vstr:{n:'ポーションの参照強度',s:'参照強度',t:'vibes',f:'str',lo:-1,hi:1,st:.01,d:[.1,1,.1],h:'-1〜1。値を変えても、変換のAnlasはかかりません。'},
+ cstr:{n:'キャラクター参照の強度',s:'参照の強度',t:'crefs',f:'str',lo:0,hi:5,st:.01,d:[.2,1,.2],h:'V4.5は0〜1、V5は0〜5。キャラクター参照は、1枚ごとにAnlasを使います。'},
+ cfid:{n:'キャラクター参照の忠実度',s:'忠実度',t:'crefs',f:'fid',lo:0,hi:1,st:.01,d:[0,1,.2],h:'0〜1。V4.5だけで使えます。1枚ごとにAnlasを使います。'},
+ i2str:{n:'画像から生成の変化の強さ',s:'変化の強さ',t:'i2i',f:'str',lo:.01,hi:.99,st:.01,d:[.3,.8,.1],h:'0.01〜0.99。大きいほど元の画像から離れます。1枚ごとにAnlasを使います。'},
+ i2noise:{n:'画像から生成のノイズ',s:'ノイズ',t:'i2i',f:'noise',lo:0,hi:.99,st:.01,d:[0,.4,.1],h:'0〜0.99。1枚ごとにAnlasを使います。'}});
+/* 1枚分の設定に、変える値を入れる（元の設定は書き換えない）。tg があれば、その1つだけ */
+function mSet(m,s,picks){
+ const o={};m.lists.forEach((l,i)=>{const k=l.key&&SETK[l.key];if(!k||!k.t)return;const c=o[k.t]!==undefined?o[k.t]:s[k.t];if(!c)return;
+  o[k.t]=Array.isArray(c)?c.map(x=>!l.tg||x.id===l.tg?{...x,[k.f]:+picks[i]}:x):{...c,[k.f]:+picks[i]}});return o;
+}
+/* いまの設定では変えられないときの理由 */
+function mSetErr(m,s,raw){
+ for(const l of m.lists){const k=l.key&&SETK[l.key];if(!k||!k.t)continue;const v5=isV5(s.model);
+  if(k.t==='vibes'&&noVibe(s.model))return`V5ではポーションを使えないため、「${l.name}」を変えられません。「生成」タブでV4.5などのモデルを選んでください`;
+  if(k.t==='i2i'){if(!s.i2i)return`「${l.name}」を変えるには、「生成」タブの「画像から生成」で元画像を選び、使用中にしてください`;continue}
+  const L=s[k.t]||[],w=k.t==='vibes'?'ポーション':'キャラクター参照';
+  if(!L.length)return`「${l.name}」を変えるには、「生成」タブで${w}にチェックを入れてください`;
+  if(l.tg&&!L.some(x=>x.id===l.tg))return`${w}「${l.tgn||''}」が使用中になっていません。「生成」タブでチェックを入れるか、マクロの「編集」で選び直してください`;
+  if(l.key==='cfid'&&v5)return'V5には忠実度がないため、変えられません。V4.5で使えます';
+  if(l.key==='cstr'&&!v5&&l.items.some(x=>+x>1))return'キャラクター参照の強度は、V4.5では1までです。マクロの「編集」で範囲を直してください';
+  if(l.key==='vie'){const bad=L.filter(x=>!l.tg||x.id===l.tg).find(x=>{const v=VIBES.find(y=>y.id===x.id);return v&&!v.src});if(bad)return`ポーション「${bad.name||''}」は元画像がないため、情報抽出度を変えられません`}
+ }return'';
+}
 const setNew=k=>({key:k,name:SETK[k].n,to:0,...(SETK[k].o?{items:SETK[k].o().map(x=>x[0])}:{rg:SETK[k].d.slice()})});
 /* 「20から28まで1ずつ」を候補の並びにする。大きいほうから小さいほうへも並べられる */
 function setItems(l){
@@ -2057,9 +2083,9 @@ function setItems(l){
 }
 const setVal=(k,v)=>SETK[k].o?String(v):+v;
 /* 候補の見せ方。設定のときは「ステップ 20」、選ぶものは「Euler」のように出す */
-const pLab=(l,x)=>!l||!l.key?x:SETK[l.key].o?(l.key==='sampler'?smpName(x):x):SETK[l.key].n+' '+x;
+const pLab=(l,x)=>!l||!l.key?x:SETK[l.key].o?(l.key==='sampler'?smpName(x):x):(SETK[l.key].s||SETK[l.key].n)+' '+x;
 const lSum=l=>l.key&&!SETK[l.key].o&&l.items.length>1?`${esc(l.name)} ${l.items[0]}→${l.items.at(-1)}（${l.items.length}通り）`:esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個';
-const cleanM0=m=>({...(m.ga==='mix'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),...(m.gs?{gs:1}:{}),...(m.ga==='mix'&&m.gk&&m.gk!=='mix'?{gk:String(m.gk),gkn:String(m.gkn||'')}:{}),...(m.ga&&String(m.add||'').trim()?{add:String(m.add).trim(),...(m.ap==='pre'?{ap:'pre'}:{})}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),...(m.run?{run:String(m.run)}:{}),lists:m.lists.map(l=>({...(SETK[l.key]?{key:l.key,...(Array.isArray(l.rg)?{rg:l.rg.slice(0,3).map(Number)}:{})}:{}),name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
+const cleanM0=m=>({...(m.ga==='mix'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),...(m.gs?{gs:1}:{}),...(m.ga==='mix'&&m.gk&&m.gk!=='mix'?{gk:String(m.gk),gkn:String(m.gkn||'')}:{}),...(m.ga&&String(m.add||'').trim()?{add:String(m.add).trim(),...(m.ap==='pre'?{ap:'pre'}:{})}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),...(m.run?{run:String(m.run)}:{}),lists:m.lists.map(l=>({...(SETK[l.key]?{key:l.key,...(Array.isArray(l.rg)?{rg:l.rg.slice(0,3).map(Number)}:{}),...(l.tg?{tg:String(l.tg),tgn:String(l.tgn||'')}:{})}:{}),name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
 let MACROS=LS.get('macros',[]).map(cleanM),MED=null;
 const saveM=()=>LS.set('macros',MACROS);
 const mTotal=m=>m.mode==='rand'?mLim(m):(m.lists.length?(m.mode==='zip'?Math.max(...m.lists.map(l=>l.items.length)):m.lists.reduce((a,l)=>a*l.items.length,1)):1)*m.n;
@@ -2078,7 +2104,7 @@ const joinP=a=>a.map(x=>String(x||'').trim().replace(/[,、]\s*$/,'')).filter(Bo
 function mApply(m,base,chars,picks){
  const used=new Set(),put=x=>x.replace(/【([^】]+)】/g,(a,n)=>{const i=m.lists.findIndex(l=>!l.key&&l.name===n.trim());if(i<0)return a;used.add(i);return picks[i]}),cat=(a,b)=>[a.trim().replace(/,\s*$/,''),...b].filter(Boolean).join(', ');
  let prompt=put(base);const ch=(chars||[]).map(c=>c.on?{...c,prompt:put(c.prompt),uc:put(c.uc)}:{...c});
- const sets={};m.lists.forEach((l,i)=>{if(l.key){used.add(i);sets[l.key]=setVal(l.key,picks[i])}});
+ const sets={};m.lists.forEach((l,i)=>{if(l.key){used.add(i);if(!SETK[l.key].t)sets[l.key]=setVal(l.key,picks[i])}});
  const rest=t=>picks.filter((_,i)=>!used.has(i)&&(m.lists[i]?m.lists[i].to:0)===t);
  const need=m.lists.reduce((a,l,i)=>used.has(i)?a:Math.max(a,l.to),0);
  while(ch.length<need)ch.push(cleanChar({x:[.3,.7,.5,.1,.9][ch.length%5]}));
@@ -2118,8 +2144,8 @@ function tplSheet(){
 $('#mTpl').onclick=tplSheet;
 /* 設定を1つずつ変えて比べる：選ぶと、中身の入った作成画面が開く */
 function swSheet(){
- const D={steps:'20から28まで、1ずつ上げて9枚',scale:'1から10まで、1ずつ上げて10枚',rescale:'0から1まで、0.1ずつ上げて11枚',sampler:'サンプラーを全種類、1枚ずつ',noise_schedule:'ノイズ設定を全種類、1枚ずつ'};
- const el=sheet(`<h2 style="margin-top:0">設定を1つずつ変えて比べる</h2><p class="mute">プロンプトとシードは同じまま、選んだ設定だけを変えて1枚ずつ作ります。選ぶと作成画面が開き、範囲や種類を変えられます。まだ生成は始まりません。</p><div class="col">${Object.keys(D).map(k=>`<button class="mtp" data-sw="${k}"><b>${SETK[k].n}</b><span class="mute">${D[k]}</span></button>`).join('')}</div>`);
+ const D={steps:'20から28まで、1ずつ上げて9枚',scale:'1から10まで、1ずつ上げて10枚',rescale:'0から1まで、0.1ずつ上げて11枚',sampler:'サンプラーを全種類、1枚ずつ',noise_schedule:'ノイズ設定を全種類、1枚ずつ',vie:'0.2から1まで、0.2ずつ上げて5枚。初回は変換にAnlasを使います',vstr:'0.1から1まで、0.1ずつ上げて10枚',cstr:'0.2から1まで、0.2ずつ上げて5枚',cfid:'0から1まで、0.2ずつ上げて6枚（V4.5用）',i2str:'0.3から0.8まで、0.1ずつ上げて6枚',i2noise:'0から0.4まで、0.1ずつ上げて5枚'};
+ const el=sheet(`<h2 style="margin-top:0">設定を1つずつ変えて比べる</h2><p class="mute">プロンプトとシードは同じまま、選んだ設定だけを変えて1枚ずつ作ります。選ぶと作成画面が開き、範囲や種類を変えられます。まだ生成は始まりません。</p><div class="col">${Object.keys(D).map(k=>(k==='vie'?'<b style="margin-top:6px">使っている画像の数値</b><p class="mute" style="margin:0">「生成」タブで、ポーションなどを使用中にしてから実行してください。</p>':'')+`<button class="mtp" data-sw="${k}"><b>${SETK[k].n}</b><span class="mute">${D[k]}</span></button>`).join('')}</div>`);
  el.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{const k=b.dataset.sw;closeSheet();openMed(null,{name:'',mode:'combo',same:true,lists:[setNew(k)]})});
 }
 $('#mSw').onclick=swSheet;
@@ -2178,8 +2204,11 @@ $('#cmpw').onclick=e=>{
  else if(a==='fav'){patchRec(r,{fav:!r.fav});cmpBtn()}
  else if(a==='open')openView(r,()=>{},()=>C.list);
  else if(a==='use'){
-  for(const k of r.mr.keys||[])if(k==='sampler')$('#sampler').value=r.settings.sampler;else if(k==='noise_schedule')$('#noise').value=r.settings.noise_schedule;else setNum(k,r.settings[k]);
-  persistForm();toast(`「生成」タブを ${r.mr.keys.map(k=>pLab({key:k},r.settings[k])).join('・')} にしました`)}
+  for(const k of r.mr.keys||[])if(k==='sampler')$('#sampler').value=r.settings.sampler;else if(k==='noise_schedule')$('#noise').value=r.settings.noise_schedule;
+   else if(SETK[k].t==='i2i'){if(SRC&&r.settings.i2i){SRC[SETK[k].f]=r.settings.i2i[SETK[k].f];vp2();drawSrc()}}
+   else if(SETK[k].t){for(const x of r.settings[SETK[k].t]||[]){const v=(SETK[k].t==='vibes'?VIBES:CREFS).find(y=>y.id===x.id);if(v){v[SETK[k].f]=+x[SETK[k].f];vPut(v).catch(()=>{})}}drawVibes();drawCrefs()}
+   else setNum(k,r.settings[k]);
+  persistForm();toast(`「生成」タブを ${r.label} にしました`)}
 };
 document.addEventListener('keydown',e=>{if(!CMP||!$('#view').hidden||!$('#sheet').hidden||SH)return;if(e.key==='Escape')closeCmp();else if(CMP.mode==='one'&&e.target.id!=='cmpr'){if(e.key==='ArrowRight')cmpGo(CMP.i+1);else if(e.key==='ArrowLeft')cmpGo(CMP.i-1)}});
 $('#mCmp').onclick=()=>{const a=lastMr();if(a)openCmp(a.id,a.run)};
@@ -2300,7 +2329,7 @@ const lItems=l=>l.key?setItems(l):mItems(l.raw);
 const mItems=raw=>raw.split('\n').map(x=>x.trim().replace(/,\s*$/,'')).filter(Boolean);
 function readMed(){const q=n=>$('#medit').querySelector(`[name=${n}]`);
  MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;MED.same=q('same').checked;MED.open=$('#medit').querySelector('#mmore').open;
- MED.lists=[...$('#medit').querySelectorAll('[data-l]')].map(d=>d.dataset.k?{key:d.dataset.k,name:SETK[d.dataset.k].n,to:0,...(SETK[d.dataset.k].o?{items:[...d.querySelectorAll('input:checked')].map(i=>i.value)}:{rg:[...d.querySelectorAll('[data-r]')].map(i=>i.value)})}:({name:d.querySelector('input').value.trim(),to:+d.querySelector('[data-to]').value,raw:d.querySelector('textarea').value}));
+ MED.lists=[...$('#medit').querySelectorAll('[data-l]')].map(d=>d.dataset.k?{key:d.dataset.k,name:SETK[d.dataset.k].n,to:0,...(SETK[d.dataset.k].o?{items:[...d.querySelectorAll('input:checked')].map(i=>i.value)}:{rg:[...d.querySelectorAll('[data-r]')].map(i=>i.value)}),...(d.querySelector('[data-tg]')&&d.querySelector('[data-tg]').value?{tg:d.querySelector('[data-tg]').value,tgn:d.querySelector('[data-tg]').selectedOptions[0].textContent.replace(/（使用中ではありません）$/,'')}:{})}:({name:d.querySelector('input').value.trim(),to:+d.querySelector('[data-to]').value,raw:d.querySelector('textarea').value}));
 }
 /* 入力に合わせて「できあがりの確認」だけを書き直す（入力欄は作り直さない） */
 function drawMprev(){
@@ -2317,9 +2346,12 @@ function drawMprev(){
  <div class="mute">${m.mode==='rand'?'例のプロンプト':'1枚目のプロンプト'}${all.some(l=>!l.key)?'（色の部分が入れ替わります）':'（全部同じ。設定だけが変わります）'}</div><pre class="mex">${hi(ex.prompt)}${ex.chars.map((c,i)=>c.on&&c.prompt.trim()?`\n\n［${i+1}人目］${hi(c.prompt)}`:'').join('')}</pre>
  ${base.trim()?'':'<p style="color:var(--bad);margin:0">「生成」タブのプロンプトがまだ空です。実行する前に、キャラや画風を書いてください。</p>'}`;
 }
+/* 2つ以上使っているときに、どれの値を変えるか */
+function setTg(l,k){const a=(k.t==='vibes'?VIBES:CREFS).filter(v=>v.on).map(v=>[v.id,v.name]);if(l.tg&&!a.some(x=>x[0]===l.tg))a.push([l.tg,(l.tgn||'（名前なし）')+'（使用中ではありません）']);
+ return`<label${a.length<2&&!l.tg?' hidden':''}>どの画像の値を変える？<select data-tg><option value="">使用中の全部</option>${a.map(([v,n])=>`<option value="${esc(v)}"${l.tg===v?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`}
 function setRow(l,i){
  const k=SETK[l.key],o=k.o&&k.o();if(o)for(const v of l.items||[])if(!o.some(x=>x[0]===v))o.push([v,l.key==='sampler'?smpName(v):v]);
- return`<div class="lib" data-l="${i}" data-k="${l.key}"><div class="bar"><b style="flex:1">⚙️ ${k.n}</b><span class="mute" data-c></span><button data-e="rm" data-i="${i}" class="bad">外す</button></div>${o?`<div class="ck">${o.map(([v,n])=>`<label class="inline"><input type="checkbox" value="${esc(v)}"${(l.items||[]).includes(v)?' checked':''}>${esc(n)}</label>`).join('')}</div>`:`<div class="row">${['ここから','ここまで','いくつずつ'].map((t,z)=>`<label style="flex:1 1 80px">${t}<input data-r type="number" inputmode="decimal" min="${z<2?k.lo:k.st}" max="${k.hi}" step="any" value="${esc(l.rg[z])}"></label>`).join('')}</div><p class="mute" style="margin:0">${k.h}</p>`}</div>`;
+ return`<div class="lib" data-l="${i}" data-k="${l.key}"><div class="bar"><b style="flex:1">⚙️ ${k.n}</b><span class="mute" data-c></span><button data-e="rm" data-i="${i}" class="bad">外す</button></div>${o?`<div class="ck">${o.map(([v,n])=>`<label class="inline"><input type="checkbox" value="${esc(v)}"${(l.items||[]).includes(v)?' checked':''}>${esc(n)}</label>`).join('')}</div>`:`<div class="row">${['ここから','ここまで','いくつずつ'].map((t,z)=>`<label style="flex:1 1 80px">${t}<input data-r type="number" inputmode="decimal" min="${z<2?k.lo:k.st}" max="${k.hi}" step="any" value="${esc(l.rg[z])}"></label>`).join('')}</div>${k.t&&k.t!=='i2i'?setTg(l,k):''}<p class="mute" style="margin:0">${k.h}</p>`}</div>`;
 }
 let medDraw=false;   // 画面を作り直す間は、消える入力欄からの変更の知らせを受け取らない
 function drawMed(){medDraw=true;try{drawMed0()}finally{medDraw=false}if(MED)drawMprev()}
@@ -2399,8 +2431,9 @@ function mPrep(m){
  const bad=[...[base,...(s.chars||[]).filter(c=>c.on).flatMap(c=>[c.prompt,c.uc])].join('\n').matchAll(/【([^】]+)】/g)].find(x=>!m.lists.some(l=>!l.key&&l.name===x[1].trim()));
  if(bad)return{err:'プロンプトに【'+bad[1]+'】がありますが、マクロの「変えたいもの」に「'+bad[1]+'」がありません'};
  const ks=m.lists.filter(l=>l.key),top=ks.find(l=>l.key==='steps'),hi=top?{...s,steps:Math.max(...top.items.map(Number))}:s;
- const err=check({...hi,...mApply(m,base,s.chars,mPicks(m,0)),steps:hi.steps});if(err)return{err};
- const ec=isEco(s.model)&&ks.find(l=>l.key!=='scale');if(ec)return{err:`V5 Full（節約）では「${ec.name}」を変えられません。「生成」タブの生成モードを「通常」にしてください`};
+ const se=mSetErr(m,s);if(se)return{err:se};
+ const p0=mPicks(m,0),err=check({...hi,...mApply(m,base,s.chars,p0),...mSet(m,s,p0),steps:hi.steps});if(err)return{err};
+ const ec=isEco(s.model)&&ks.find(l=>!['scale','i2str','i2noise'].includes(l.key));if(ec)return{err:`V5 Full（節約）では「${ec.name}」を変えられません。「生成」タブの生成モードを「通常」にしてください`};
  const exk={steps:'steps',scale:'scale',rescale:'cfg_rescale',sampler:'sampler',noise_schedule:'noise_schedule'},ex0=extraOf(s),dup=ks.find(l=>exk[l.key]in ex0);if(dup)return{err:`追加パラメータに ${exk[dup.key]} が書いてあるため「${dup.name}」を変えられません。追加パラメータから消してください`};
  if(isV4(s.model)&&ks.some(l=>l.key==='sampler'&&l.items.includes('ddim_v3')||l.key==='noise_schedule'&&l.items.includes('native')))return{err:'V3用の候補（DDIM・native）は、今のモデルでは使えません。マクロの「編集」でチェックを外してください'};
  const x=extraOf(hi),w=+(x.width||s.w),h=+(x.height||s.h),st=+(x.steps||hi.steps);
@@ -2430,12 +2463,24 @@ async function hisWarn(el,n){
   if(out>0)t=`履歴に残せるのは${max.toLocaleString('ja-JP')}枚までです。${n>=INF?'超えた分は、古い画像から順に履歴から消えていきます':`終わるまでに、古い画像から約${out.toLocaleString('ja-JP')}枚が履歴から消えます`}（♥は残ります）。「設定」タブの「履歴に残す最大枚数」を空欄にすると、消えなくなります。`}catch(e){}
  if(p._q===q){p.textContent=t;p.hidden=!t}
 }
-/* ステップ数を変えるマクロは1枚ごとに消費が違うので、実際に作る分を足す */
+/* これから変換が必要なポーション（画像と情報抽出度の組）。同じ組は1回だけ */
+const encNeed=(s,set)=>{if(isV4(s.model)&&!noVibe(s.model))for(const a of s.vibes||[]){const v=VIBES.find(y=>y.id===a.id);if(v&&v.src&&!v.enc[vkey(s.model)+'|'+ie2(a.ie)])set.add(a.id+'|'+ie2(a.ie))}return set};
+/* 設定を変えるマクロで変換する数。ランダムでは、出るかもしれない全部 */
+function encM(m,s,n,from=0){
+ const set=new Set;if(!m.lists.some(l=>l.key==='vie'))return encNeed(s,set).size;
+ if(m.mode==='rand'||n>3000)m.lists.forEach((l,i)=>{if(l.key==='vie')for(const x of l.items)encNeed({...s,...mSet(m,s,m.lists.map((z,j)=>j===i?x:z.items[0]))},set)});
+ else for(let k=from;k<from+n;k++)encNeed({...s,...mSet(m,s,mPicks(m,k))},set);
+ return set.size;
+}
+/* ステップ数などを変えるマクロは1枚ごとに消費が違うので、実際に作る分を足す */
 function costM(m,s,n,from){
- const i=m.lists.findIndex(l=>l.key==='steps');if(i<0||n>=INF)return costN(s,n);
- let t=0,c;if(m.mode==='rand'||n>3000){c=costOf({...s,steps:Math.max(...m.lists[i].items.map(Number))});return`消費の目安：多くて約${(c.per*n+c.once).toLocaleString('ja-JP')} Anlas`+(c.known?'':'（プラン未確認。Opusの無料分は引いていません）')}
- let paid=0,bar=false;for(let k=from;k<from+n;k++){c=costOf({...s,steps:+mPicks(m,k)[i]});t+=c.per;if(c.per)paid++;bar=bar||c.bar}t+=c.once;
- return`消費の目安：${t?'約'+t.toLocaleString('ja-JP'):'0'} Anlas`+(t&&paid<n?`（${n}枚のうち${paid}枚で使います）`:'')+(bar?'・V5のOpus残量を使います':'')+(c.known?'':'（プラン未確認。Opusの無料分は引いていません）');
+ const i=m.lists.findIndex(l=>l.key==='steps');if(n>=INF||!m.lists.some(l=>['steps','vie','i2str'].includes(l.key)))return costN(s,n);
+ let t=0,c;const un=c=>c.known?'':'（プラン未確認。Opusの無料分は引いていません）',e=encM(m,s,n,from),en=e?`（うちポーションの変換 約${e*2} Anlas・初回だけ）`:'';
+ if(m.mode==='rand'||n>3000){
+  const j=m.lists.findIndex(l=>l.key==='i2str'),x={...s};if(i>=0)x.steps=Math.max(...m.lists[i].items.map(Number));if(j>=0&&x.i2i)x.i2i={...x.i2i,str:Math.max(...m.lists[j].items.map(Number))};
+  c=costOf(x);return`消費の目安：多くて約${(c.per*n+e*2).toLocaleString('ja-JP')} Anlas`+en+un(c)}
+ let paid=0,bar=false;for(let k=from;k<from+n;k++){const p=mPicks(m,k);c=costOf({...s,...mSet(m,s,p),...(i>=0?{steps:+p[i]}:{})});t+=c.per;if(c.per)paid++;bar=bar||c.bar}t+=e*2;
+ return`消費の目安：${t?'約'+t.toLocaleString('ja-JP'):'0'} Anlas`+(paid&&paid<n?`（${n}枚のうち${paid}枚で使います）`:'')+en+(bar?'・V5のOpus残量を使います':'')+un(c);
 }
 const costN=(s,n)=>n>=INF?'1枚あたりの'+costText(s,1):costText(s,n);
 const HISW='<p class="hisw" style="color:var(--bad)" hidden></p>';
@@ -2501,12 +2546,12 @@ async function runChain(list,fresh,single){
    if(!m.ga&&c!==R.cur&&(!k||!m.run))m.run=nid();   // 比べるときに、どの回の画像かを見分ける
    R.cur=c;R.gen=true;R.tj=Date.now();drawRun();
    const p=m.ga==='mix'?[gaRoll(m.id,m.gk)]:mPicks(m,k),pl=p.map((x,z)=>pLab(m.lists[z],x));R.now=pl.join(', ');drawRun();
-   return{s:{...q.s,...mApply(m,q.base,q.s.chars,p)},extra:extraOf(q.s),...(m.ga?{}:{mr:{id:m.id,run:m.run,name:m.name,k,keys:m.lists.filter(l=>l.key).map(l=>l.key)}}),label:m.ga==='mix'?'':pl.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
+   return{s:{...q.s,...mApply(m,q.base,q.s.chars,p),...mSet(m,q.s,p)},extra:extraOf(q.s),...(m.ga?{}:{mr:{id:m.id,run:m.run,name:m.name,k,keys:m.lists.filter(l=>l.key).map(l=>l.key)}}),label:m.ga==='mix'?'':pl.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
   }};
  if(fresh)[...$('#mres').children].forEach(dropCard);
  const tick=setInterval(()=>{const x=$('#mNow'),y=$('#mEnd');if(x)x.textContent=runNow();if(y)y.textContent=runEnd()},500);
  try{
-  await runJobs(src,$('#mres'),stFn($('#mst')),false,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,onStart:()=>{
+  await runJobs(src,$('#mres'),stFn($('#mst')),false,{confirmed:true,wake:true,guard:true,retry:RETRY,keep:200,enc:R.list.reduce((a,c)=>{const{m,q}=info.get(c);return a+(m.ga?encNeed(q.s,new Set).size:encM(m,q.s,c.n-c.done,c.from+c.done))},0),onStart:()=>{
    if(single&&list[0].from===0&&info.get(list[0]).m.mode!=='rand')info.get(list[0]).m.pos=0;R.save();saveM();drawM();drawRun()},onDone:()=>{
    const c=R.cur,m=info.get(c).m;c.done++;R.gen=false;R.ms=genMs;R.sum+=genMs;R.cnt++;R.at=Date.now();R.work+=R.at-R.tj;if(m.gk==='seq'&&gaW(m.id))gaW(m.id).step();if(m.mode!=='rand')m.pos=c.from+c.done;saveM();R.save();drawRun()}});
  }finally{clearInterval(tick);RUN=null;if(R.saved&&!chainLeft().length){CHAIN=null;saveChain()}drawRun();drawM()}
@@ -3393,7 +3438,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v83';let updN='',updGo=false,updAt=0;
+const VER='v84';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
