@@ -249,7 +249,7 @@ button.done{color:var(--good);border-color:var(--good)}
 <section id="p-batch" class="col" hidden>
  <h2 style="margin-top:0">マクロ</h2>
  <p class="mute" style="margin:0">同じ絵のまま、表情やポーズなどだけを変えて、自動で何枚も作る機能です。</p>
- <div class="row"><button id="mTpl" class="pri">おすすめから作る</button><button id="mNew">自分で作る</button><button id="mChain">複数のマクロを順番に実行</button></div>
+ <div class="row"><button id="mGa" class="pri" style="flex:1 1 100%;min-height:48px">🎲 ガチャで自動生成</button><button id="mTpl">おすすめから作る</button><button id="mNew">自分で作る</button><button id="mChain">複数のマクロを順番に実行</button></div>
  <details id="gbox"><summary id="gsum"></summary><div id="gin"></div></details>
  <div id="medit" class="lib" hidden></div>
  <div id="mlist" class="col"></div>
@@ -2008,7 +2008,8 @@ function subGacha(b){
 // lists: 1行1候補。プロンプト内の【リスト名】に入る（無ければ末尾に足す）。pos は次に作る番号
 // max：1回の枚数の上限。0 は上限なし（ランダムは止めるまで続ける）
 const INF=1e9,mLim=m=>m.max||INF,nText=n=>n>=INF?'止めるまで':n.toLocaleString('ja-JP')+'枚',num=(v,a,b,d)=>{v=Math.round(+v);return Number.isFinite(v)&&v?Math.max(a,Math.min(b,v)):d};
-const cleanM=m=>({id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),lists:m.lists.map(l=>({name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
+// ga：ガチャのマクロ（hk＝保管庫で回した結果を順に使う／app＝工房のガチャを1枚ごとに回す）。rep：生成タブのプロンプトに足さず、入れ替える
+const cleanM=m=>({...(m.ga==='hk'||m.ga==='app'?{ga:m.ga}:{}),...(m.rep?{rep:true}:{}),id:String(m.id),name:String(m.name||'無題'),prompt:String(m.prompt||''),lists:m.lists.map(l=>({name:String(l.name||''),to:num(l.to,0,6,0),items:(Array.isArray(l.items)?l.items:[]).map(String)})),mode:['combo','zip','rand'].includes(m.mode)?m.mode:'combo',n:num(m.n,1,20,1),max:num(m.max,1,1e6,0),wait:num(m.wait,2,60,3),same:!!m.same,s:m.s&&typeof m.s==='object'?m.s:null,pos:Math.max(0,Math.floor(+m.pos)||0),seed:Number.isFinite(m.seed)?m.seed:null});
 let MACROS=LS.get('macros',[]).map(cleanM),MED=null;
 const saveM=()=>LS.set('macros',MACROS);
 const mTotal=m=>m.mode==='rand'?mLim(m):(m.lists.length?(m.mode==='zip'?Math.max(...m.lists.map(l=>l.items.length)):m.lists.reduce((a,l)=>a*l.items.length,1)):1)*m.n;
@@ -2036,9 +2037,11 @@ const MODEH={combo:'例：表情3個 × ポーズ2個 なら、6枚できます�
 /* 確認画面の代わりに、消費の目安と注意を一覧に出しておく */
 function mInfo(m){let q;try{q=mPrep(m)}catch(e){return''}if(q.err)return`<span style="color:var(--bad)">${esc(q.err)}</span>`;
  const t=q.total,n=Math.min(mLim(m),t-(q.mid?m.pos:0),INF);return costN(q.s,n)+q.warn.map(w=>`<br><span style="color:var(--bad)">${w}</span>`).join('')}
+const gaSay=m=>m.ga==='hk'?`保管庫のガチャの結果 ${m.lists[0].items.length}回分`:'工房のガチャ（'+m.lists.map(l=>esc(l.name)).join('・')+'）';
 function drawM(){
  drawGuard();
  $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
+  if(m.ga){const end=m.ga==='hk'&&m.pos>=t;return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">🎲 ${esc(m.name)}</b><div class="mute">${gaSay(m)}<br>${m.rep?'プロンプトと入れ替えて生成':'プロンプトの後ろに足して生成'}<br>${m.ga==='app'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+nText(t)+(mid?`（${m.pos}枚まで完了）`:end?'（<b>使い切りました</b>。保管庫で新しく回して貼り付けてください）':'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="${end?'':'pri'}"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':end?'同じ結果でもう一度':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit" class="${end?'pri':''}">${m.ga==='hk'?'貼り直す・設定':'設定'}</button><button data-m="del" class="bad">削除</button></div></div>`}
   return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(l=>esc(l.name)+(l.to?`（${toName(l.to)}）`:'')+' '+l.items.length+'個').join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="copy">複製</button><button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
  $('#mChain').hidden=MACROS.length<2&&!chainLeft().length;
 }
@@ -2056,6 +2059,39 @@ function tplSheet(){
  el.querySelectorAll('[data-tp]').forEach(b=>b.onclick=()=>{const[name,,lists,mode,same,max]=MTPL[+b.dataset.tp];closeSheet();openMed(null,{name,mode,same,max,lists:lists.map(([name,raw])=>({name,to:0,raw}))})});
 }
 $('#mTpl').onclick=tplSheet;
+/* ガチャで自動生成。保管庫は別のアプリで直接つなげないので、向こうで何回分も回してコピーした結果を、1枚に1回分ずつ使う */
+const GCATS=['髪','目','表情','服','ポーズ','構図','背景','季節・天気','光・色'];
+function gaParse(x){x=String(x||'').trim();if(!x)return[];
+ if(x[0]==='{')try{const d=JSON.parse(x);if(d&&d.app==='nai-gacha'&&Array.isArray(d.list))return d.list.map(v=>String(v).trim()).filter(Boolean).slice(0,500)}catch(e){return[]}
+ return/"app":"nai-gacha"/.test(x)?[]:[x]}
+function gaSheet(m){
+ const find=k=>m&&m.ga===k?m:MACROS.find(x=>x.ga===k),st={src:m?m.ga:LS.get('gasrc','hk'),got:null};
+ const draw=()=>{
+  const o=find(st.src),hk=st.src==='hk',items=st.got||(o&&hk?o.lists[0].items:[]),rep=o?!!o.rep:hk,cats=o&&!hk?o.lists.map(l=>l.name):LAB.g;
+  const el=sheet(`<h2 style="margin-top:0">🎲 ガチャで自動生成</h2><p class="mute">ガチャの結果をプロンプトに入れて1枚生成し、できたら次のガチャの結果でまた1枚、を自動で繰り返します。</p><div class="col">
+  ${pick('どのガチャを使う？','src',st.src,[['hk','保管庫のまとめガチャ'],['app','NAI Studioの工房のガチャ']])}
+  ${hk?`<div class="lib"><b>${items.length?`${items.length}回分のガチャを読み込み済み`:'保管庫の結果を読み込む'}</b><p class="mute" style="margin:0">保管庫の「まとめガチャ」で「🤖 NAI Studioで自動生成する分を回す」を押してコピーしてから、ここで貼り付けます。</p><button id="gaP" class="${items.length?'':'pri'}" style="min-height:48px">📋 保管庫の結果を貼り付ける</button><div id="gaB" class="col" hidden><p class="mute" style="margin:0">下の欄を長押しして「ペースト」を押してください。</p><textarea id="gaT" aria-label="保管庫の結果"></textarea></div>${items.length?`<div class="mute">1回目</div><pre style="max-height:8em;overflow:auto">${esc(items[0])}</pre>`:''}</div>`
+   :`<div class="lib"><b>回す項目</b><div class="row" id="gaC" style="gap:10px">${GCATS.map(c=>`<label class="inline" style="flex:0 0 auto"><input type="checkbox" value="${c}"${cats.includes(c)?' checked':''}>${c}</label>`).join('')}</div>${field('作る枚数（空欄なら、止めるまで続ける）','max',o&&o.max||'','number','inputmode="numeric" min="1" placeholder="止めるまで"')}</div>`}
+  ${pick('プロンプトへの入れ方','rep',rep?'1':'',[['1','プロンプトをガチャの結果に入れ替える'],['','今のプロンプトの後ろに足す']])}
+  <p class="mute" style="margin:0">「生成」タブに書いてあるプロンプトは消えません。モデル・サイズ・ネガティブなどは「生成」タブの設定を使います。</p>
+  <div class="row"><button id="gaGo" class="pri">${RUN?'保存して次に追加':'保存して実行'}</button><button id="gaOk">保存だけ</button></div></div>`);
+  el.querySelector('[name=src]').onchange=e=>{st.src=e.target.value;LS.set('gasrc',st.src);draw()};
+  const put=x=>{const l=gaParse(x);if(!l.length)return toast('ガチャの結果が見つかりません。保管庫でもう一度コピーしてください');st.got=l;const r=el.querySelector('[name=rep]').value;draw();$('#sheet [name=rep]').value=r;toast(l.length+'回分を読み込みました')};
+  if(hk){el.querySelector('#gaP').onclick=async()=>{let x='';try{x=await navigator.clipboard.readText()}catch(e){el.querySelector('#gaB').hidden=false;return el.querySelector('#gaT').focus()}put(x)};
+   el.querySelector('#gaT').oninput=e=>{if(e.target.value.trim())put(e.target.value)}}
+  const save=()=>{
+   if(o&&RUN&&RUN.list.some(c=>c.id===o.id)){toast('実行中か順番待ちです。終わってから操作してください');return null}
+   let lists,max=0;
+   if(hk){if(!items.length){toast('先に、保管庫の結果を貼り付けてください');return null}lists=[{name:'ガチャ',to:0,items}]}
+   else{const c=[...el.querySelectorAll('#gaC input:checked')].map(i=>i.value);if(!c.length){toast('回す項目を選んでください');return null}
+    lists=c.map(n=>({name:n,to:0,items:DICT.filter(e=>e.cat===n).map(e=>e.en)})).filter(l=>l.items.length);max=el.querySelector('[name=max]').value}
+   const n=cleanM({...(o||{id:nid(),name:hk?'保管庫のガチャ':'工房のガチャ',wait:3}),ga:st.src,rep:!!el.querySelector('[name=rep]').value,lists,max,mode:hk?'combo':'rand',n:1,pos:o&&!st.got?o.pos:0});
+   if(o)MACROS[MACROS.indexOf(o)]=n;else MACROS.unshift(n);saveM();closeSheet();drawM();return n};
+  el.querySelector('#gaOk').onclick=()=>{if(save())toast('保存しました')};
+  el.querySelector('#gaGo').onclick=()=>{const n=save();if(n)startMacro(n)};
+ };draw();
+}
+$('#mGa').onclick=()=>gaSheet(null);
 const mItems=raw=>raw.split('\n').map(x=>x.trim().replace(/,\s*$/,'')).filter(Boolean);
 function readMed(){const q=n=>$('#medit').querySelector(`[name=${n}]`);
  MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;MED.same=q('same').checked;MED.open=$('#medit').querySelector('#mmore').open;
@@ -2126,13 +2162,13 @@ $('#mlist').onclick=e=>{
  const b=e.target.closest('[data-m]'),m=b&&MACROS.find(x=>x.id===b.closest('[data-id]').dataset.id);if(!m)return;
  const a=b.dataset.m;
  if(a==='run'||a==='first')startMacro(m,a==='first');else if(a!=='copy'&&RUN&&RUN.list.some(c=>c.id===m.id))toast('実行中か順番待ちのマクロです。終わってから操作してください');
- else if(a==='edit')openMed(m);
+ else if(a==='edit')m.ga?gaSheet(m):openMed(m);
  else if(a==='copy'){MACROS.splice(MACROS.indexOf(m)+1,0,{...JSON.parse(JSON.stringify(m)),id:nid(),name:m.name+' のコピー',pos:0});saveM();drawM()}
  else if(a==='del'&&confirm('マクロ「'+m.name+'」を削除しますか？')){if(MED&&MED.id===m.id){MED=null;drawMed()}MACROS=MACROS.filter(x=>x!==m);saveM();drawM()}
 };
 /* 実行前の確認。問題があれば err、Anlasなどの注意は warn に入る */
 function mPrep(m){
- const s=eff({...(m.s||collect()),count:1}),base=m.prompt||s.prompt,total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total,warn=[];
+ const s=eff({...(m.s||collect()),count:1}),base=m.rep?'':m.prompt||s.prompt,total=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<total,warn=[];
  const bad=[...[base,...(s.chars||[]).filter(c=>c.on).flatMap(c=>[c.prompt,c.uc])].join('\n').matchAll(/【([^】]+)】/g)].find(x=>!m.lists.some(l=>l.name===x[1].trim()));
  if(bad)return{err:'プロンプトに【'+bad[1]+'】がありますが、マクロの「変えたいもの」に「'+bad[1]+'」がありません'};
  const err=check({...s,...mApply(m,base,s.chars,mPicks(m,0))});if(err)return{err};
@@ -2224,7 +2260,7 @@ async function runChain(list,fresh,single){
    const{m,q}=info.get(c),k=c.from+c.done;
    if(c!==R.cur&&(!k||m.seed==null))m.seed=/^\d+$/.test(q.s.seed)?+q.s.seed:rnd();
    R.cur=c;R.gen=true;drawRun();
-   const p=mPicks(m,k);
+   const p=mPicks(m,k);R.now=p.join(', ');drawRun();
    return{s:{...q.s,...mApply(m,q.base,q.s.chars,p)},extra:extraOf(q.s),label:p.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
   }};
  if(fresh)[...$('#mres').children].forEach(dropCard);
@@ -2237,7 +2273,7 @@ async function runChain(list,fresh,single){
 function drawRun(){
  const e=$('#mrun'),R=RUN;e.hidden=!R;if(!R){e.innerHTML='';return}
  const k=R.list.indexOf(R.cur),nx=R.list.slice(k+1).filter(c=>c.n>c.done),c=R.cur,nm=c=>esc(R.info.get(c).m.name);
- e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div>`:''}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
+ e.innerHTML=`<b>実行中</b>${c?`<div>${nm(c)}　<span class="mute">${c.done}枚できました／${c.n>=INF?'上限なし':`全${c.n}枚`}</span></div>${R.now?`<pre style="max-height:6em;overflow:auto">${esc(R.now)}</pre>`:''}`:''}${nx.length?`<b>次に実行</b>${nx.map((c,i)=>`<div class="bar"><span style="flex:1;overflow-wrap:anywhere">${i+1}. ${nm(c)}　<span class="mute">${nText(c.n)}</span></span><button class="chip bad" data-rm="${R.list.indexOf(c)}">外す</button></div>`).join('')}<div class="row"><button class="chip" id="mNext">今のマクロを終えて次へ</button></div>`:'<p class="mute" style="margin:0">上の一覧の「次に追加」を押すと、このマクロのあとに続けて実行します。</p>'}`;
 }
 $('#mrun').onclick=e=>{const b=e.target.closest('button');if(!b||!RUN)return;if(b.id==='mNext'){RUN.next();toast('次のマクロに移ります')}else RUN.drop(RUN.list[+b.dataset.rm])};
 /* ---------- 項目の説明（「？」） ---------- */
