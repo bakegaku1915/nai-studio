@@ -169,8 +169,10 @@ const GS=/^gs:([^|]+)(\|old)?(\|ro)?$/.exec(window.name)||[];
 if(GS[1])try{const P=Storage.prototype,g=P.getItem,st=P.setItem,rm=P.removeItem,k=x=>x+'@'+GS[1];
  P.getItem=function(x){const v=g.call(this,k(x));return v===null&&GS[2]?g.call(this,x):v};P.setItem=function(x,v){if(!GS[3])st.call(this,k(x),v)};P.removeItem=function(x){if(!GS[3])rm.call(this,k(x))}}catch(e){}
 const dbOpen=n=>new Promise(res=>{try{const r=indexedDB.open(n,1);r.onupgradeneeded=()=>['items','blobs','kv'].forEach(n=>r.result.createObjectStore(n));r.onsuccess=()=>res(r.result);r.onerror=()=>res(null)}catch(e){res(null)}});
+/* 保存場所を開けなかった、または読めなかったとき。空の中身で上書きしないよう、何も書き込まない */
+let BADDB=false;
 async function openDB(){
- idb=await dbOpen(GS[1]?'nai-gacha-'+GS[1]:'nai-gacha');
+ for(let i=0;i<4&&!idb;i++){if(i)await new Promise(r=>setTimeout(r,250*i));idb=await dbOpen(GS[1]?'nai-gacha-'+GS[1]:'nai-gacha')}if(!idb&&GS[1])BADDB=true;
  if(!idb||!GS[2]||await get('kv','cfg').catch(()=>1))return;
  const o=await dbOpen('nai-gacha');if(!o)return;
  try{const l=await new Promise((res,rej)=>{const l=[],r=o.transaction('kv').objectStore('kv').openCursor();r.onsuccess=()=>{const c=r.result;if(c){l.push([c.key,c.value]);c.continue()}else res(l)};r.onerror=()=>rej(r.error)});
@@ -178,7 +180,7 @@ async function openDB(){
  o.close();
 }
 function tx(store,mode,fn){return new Promise((res,rej)=>{const t=idb.transaction(store,mode),r=fn(t.objectStore(store));t.oncomplete=()=>res(r.result);t.onerror=t.onabort=()=>rej(t.error)})}
-const put=(s,k,v)=>GS[3]?Promise.resolve():idb?tx(s,'readwrite',o=>o.put(v,k)):Promise.resolve(mem[s].set(k,v));
+const put=(s,k,v)=>GS[3]||BADDB?Promise.resolve():idb?tx(s,'readwrite',o=>o.put(v,k)):Promise.resolve(mem[s].set(k,v));
 const get=(s,k)=>idb?tx(s,'readonly',o=>o.get(k)):Promise.resolve(mem[s].get(k));
 const del=(s,k)=>idb?tx(s,'readwrite',o=>o.delete(k)):Promise.resolve(mem[s].delete(k));
 const all=s=>idb?tx(s,'readonly',o=>o.getAll()):Promise.resolve([...mem[s].values()]);
@@ -2671,7 +2673,7 @@ document.addEventListener('keydown',e=>{
 });
 window.GE_BOOT=(async()=>{
  await openDB();
- try{const c=await get('kv','cfg');if(c)cfg={...cfg,...c,ss:{...cfg.ss,...c.ss}};items=await all('items');pots=await get('kv','potions')||[];const b=await get('kv','bgm');if(b)$('#bgm').src=URL.createObjectURL(b)}catch(e){}
+ try{let c;try{c=await get('kv','cfg')}catch(e){if(GS[1])BADDB=true;throw e}if(c)cfg={...cfg,...c,ss:{...cfg.ss,...c.ss}};items=await all('items');pots=await get('kv','potions')||[];const b=await get('kv','bgm');if(b)$('#bgm').src=URL.createObjectURL(b)}catch(e){}
  delete cfg.blur;if(cfg.theme)document.documentElement.dataset.theme=cfg.theme;
  if(!['all','fav','ex'].includes(cfg.scope))cfg.scope='all';
  if(!cfg.autoAll){cfg.autoAll=true;cfg.autoFolder=true;saveCfg()}
@@ -2700,7 +2702,7 @@ window.GE=(()=>{
  const seqN=()=>{const st=tdSqState().map(x=>({...x})),on=st.filter(x=>x.on);if(!on.length)return{total:0,left:0};const prod=on.reduce((a,x)=>a*x.all.length,1),now=on.reduce((a,x)=>a*x.all.length+x.i,0);if(prod>20000)return{total:prod,left:prod-now};const run=s=>{let n=1;while(n<=prod&&!tdSqStep(s,1).round)n++;return n};const left=run(st);for(const x of st)x.i=0;return{total:run(st),left}};
  const btn=()=>$('#labBody [data-mroll="1"]');
  return{ready,
-  at:()=>+cfg.geAt||0,
+  at:()=>+cfg.geAt||0,bad:()=>BADDB,
   /* コピーした保管庫の中身と、いま持っている中身の違い。own は、取り込んだあとにこの端末で変えたもの */
   diff(text){
    const i=String(text||'').indexOf(TD_HEAD);if(i<0)return{err:'これはガチャのデータではありません。保管庫の「NAI Studioにこのガチャを渡す」でコピーしてください'};
