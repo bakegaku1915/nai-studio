@@ -2113,6 +2113,9 @@ function mApply(m,base,chars,picks){
  const ad=m.ga&&m.add?[m.add]:[],g=rest(0);
  return{prompt:joinP([prompt,...(m.ap==='pre'?[...ad,...g]:[...g,...ad])]),chars:ch,...sets};
 }
+/* 同じシードで作るマクロの、k枚目のシード。「何種類か」のときは、同じ内容を n 種類のシードで続けて作る（どの設定でも同じ並び） */
+const mSeed=(m,k)=>(+m.seed+k%Math.max(1,m.n))%4294967296;
+const seedSum=m=>m.same?m.n>1?`シード${m.n}種類`:'全部同じシード':'1枚ごとに違うシード';
 const MODES=[['combo','すべての組み合わせを作る'],['zip','上から1行ずつセットで使う'],['rand','毎回ランダムに選ぶ']];
 const MODEH={combo:'例：表情3個 × ポーズ2個 なら、6枚できます。',zip:'例：1枚目は各リストの1行目どうし、2枚目は2行目どうしを使います。',rand:'例：1枚ごとに、各リストからくじ引きで1つずつ選びます。枚数は下の「詳しい設定」で決められます。'};
 /* 確認画面の代わりに、消費の目安と注意を一覧に出しておく */
@@ -2123,7 +2126,7 @@ function drawM(){
  drawGuard();
  $('#mlist').innerHTML=MACROS.map(m=>{const t=mTotal(m),mid=m.mode!=='rand'&&m.pos>0&&m.pos<t;
   if(m.ga)return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">🎲 ${esc(m.name)}</b><div class="mute">${gaSay(m)}を1枚ごとに${m.gk==='seq'?'順番に出す':'回す'}・${m.rep?'プロンプトと入れ替え':'プロンプトの後ろに足す'}・待ち時間${m.wait}秒${m.add?`<br>追加（${m.ap==='pre'?'前':'後ろ'}）：${esc(m.add.length>60?m.add.slice(0,60)+'…':m.add)}`:''}<br>${mInfo(m)}</div><label>何枚作る？（空欄なら、止めるまで）<input data-max type="number" inputmode="numeric" min="1" value="${m.max||''}" placeholder="止めるまで"></label><div class="row"><button data-m="run" class="pri" style="flex:1 1 40%;min-height:48px"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':'実行'}</button><button data-m="edit">設定</button><button data-m="name">名前を変える</button>${m.ga==='mix'?'<button data-m="copy">複製</button>':''}<button data-m="del" class="bad">削除</button></div></div>`;
-  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(lSum).join('・')||'リストなし'}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="name">名前を変える</button><button data-m="copy">複製</button>${m.run?'<button data-m="cmp">🔍 比べる</button>':''}<button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
+  return `<div class="lib" data-id="${esc(m.id)}"><b style="overflow-wrap:anywhere">${esc(m.name)}</b><div class="mute">${m.lists.map(lSum).join('・')||'リストなし'}・${seedSum(m)}<br>${MODES.find(x=>x[0]===m.mode)[1]}<br>${m.mode==='rand'?(m.max?'1回 '+nText(m.max):'止めるまで続ける'):'全'+t.toLocaleString('ja-JP')+'枚'+(mid?`（${m.pos}枚まで完了）`:'')}<br>${mInfo(m)}</div><div class="row"><button data-m="run" class="pri"${busy&&!RUN?' disabled':''}>${RUN?'次に追加':mid?'続きから実行':'実行'}</button>${mid&&!RUN?`<button data-m="first"${busy?' disabled':''}>最初から</button>`:''}<button data-m="edit">編集</button><button data-m="name">名前を変える</button><button data-m="copy">複製</button>${m.run?'<button data-m="cmp">🔍 比べる</button>':''}<button data-m="del" class="bad">削除</button></div></div>`}).join('')||'<p class="mute">マクロはまだありません。「おすすめから作る」を押すと、中身の入ったものから始められます。</p>';
  $('#mChain').hidden=MACROS.length<2&&!chainLeft().length;
 }
 $('#mlist').addEventListener('input',e=>{if(e.target.dataset.max===undefined)return;const m=MACROS.find(x=>x.id===e.target.closest('[data-id]').dataset.id);if(m){m.max=num(e.target.value,1,1e6,0);saveM()}});
@@ -2145,21 +2148,24 @@ $('#mTpl').onclick=tplSheet;
 /* 設定を1つずつ変えて比べる：選ぶと、中身の入った作成画面が開く */
 function swSheet(){
  const D={steps:'20から28まで、1ずつ上げて9枚',scale:'1から10まで、1ずつ上げて10枚',rescale:'0から1まで、0.1ずつ上げて11枚',sampler:'サンプラーを全種類、1枚ずつ',noise_schedule:'ノイズ設定を全種類、1枚ずつ',vie:'0.2から1まで、0.2ずつ上げて5枚。初回は変換にAnlasを使います',vstr:'0.1から1まで、0.1ずつ上げて10枚',cstr:'0.2から1まで、0.2ずつ上げて5枚',cfid:'0から1まで、0.2ずつ上げて6枚（V4.5用）',i2str:'0.3から0.8まで、0.1ずつ上げて6枚',i2noise:'0から0.4まで、0.1ずつ上げて5枚'};
- const el=sheet(`<h2 style="margin-top:0">設定を1つずつ変えて比べる</h2><p class="mute">プロンプトとシードは同じまま、選んだ設定だけを変えて1枚ずつ作ります。選ぶと作成画面が開き、範囲や種類を変えられます。まだ生成は始まりません。</p><div class="col">${Object.keys(D).map(k=>(k==='vie'?'<b style="margin-top:6px">使っている画像の数値</b><p class="mute" style="margin:0">「生成」タブで、ポーションなどを使用中にしてから実行してください。</p>':'')+`<button class="mtp" data-sw="${k}"><b>${SETK[k].n}</b><span class="mute">${D[k]}</span></button>`).join('')}</div>`);
+ const el=sheet(`<h2 style="margin-top:0">設定を1つずつ変えて比べる</h2><p class="mute">プロンプトは同じまま、選んだ設定だけを変えて作ります。選ぶと作成画面が開き、範囲や種類、シードを同じにするか変えるかを決められます。まだ生成は始まりません。</p><div class="col">${Object.keys(D).map(k=>(k==='vie'?'<b style="margin-top:6px">使っている画像の数値</b><p class="mute" style="margin:0">「生成」タブで、ポーションなどを使用中にしてから実行してください。</p>':'')+`<button class="mtp" data-sw="${k}"><b>${SETK[k].n}</b><span class="mute">${D[k]}</span></button>`).join('')}</div>`);
  el.querySelectorAll('[data-sw]').forEach(b=>b.onclick=()=>{const k=b.dataset.sw;closeSheet();openMed(null,{name:'',mode:'combo',same:true,lists:[setNew(k)]})});
 }
 $('#mSw').onclick=swSheet;
 /* ---------- できた画像を比べる ----------
    同じ回の画像を、作った順に並べる。「切り替え」は同じ場所に重ねて1枚ずつ、「一覧」は並べて見る */
 let CMP=null;
-async function openCmp(id,run){
+async function openCmp(id,run,sd,i=0){
  let all=[];try{all=(await dbAll()).filter(r=>r.mr&&r.mr.id===id)}catch(e){return toast('履歴を読み込めませんでした')}
  if(!all.length)return toast('比べる画像がありません。マクロを実行すると、ここで比べられます');
  const at=new Map();for(const r of all)at.set(r.mr.run,Math.max(at.get(r.mr.run)||0,r.createdAt));
  const runs=[...at].sort((a,b)=>b[1]-a[1]);run=runs.some(x=>x[0]===run)?run:runs[0][0];
- const list=all.filter(r=>r.mr.run===run).sort((a,b)=>a.mr.k-b.mr.k||a.createdAt-b.createdAt);
+ const full=all.filter(r=>r.mr.run===run).sort((a,b)=>a.mr.k-b.mr.k||a.createdAt-b.createdAt),seeds=[...new Set(full.map(r=>String(r.settings.seed)))];
+ // 何種類かのシードで作った回は、シードごとに分けて見る（同じシードどうしのほうが、設定の違いが分かる）
+ const many=seeds.length>1&&seeds.length<full.length;if(!many)sd='';else if(sd===undefined||sd&&!seeds.includes(sd))sd=seeds[0];
+ const list=sd?full.filter(r=>String(r.settings.seed)===sd):full;
  if(CMP)CMP.u.forEach(u=>URL.revokeObjectURL(u));
- CMP={id,run,runs,list,i:0,mode:CMP?CMP.mode:'one',col:LS.get('cmpcol',2),z:1,x:0,y:0,u:new Map(),n:0};drawCmp();
+ CMP={id,run,runs,list,sd,seeds:many?seeds:[],i:Math.min(i,list.length-1),mode:CMP?CMP.mode:'one',col:LS.get('cmpcol',2),z:1,x:0,y:0,u:new Map(),n:0};drawCmp();
 }
 function closeCmp(){if(!CMP)return;CMP.u.forEach(u=>URL.revokeObjectURL(u));CMP=null;const w=$('#cmpw');w.hidden=true;w.innerHTML=''}
 const cmpU=r=>{let u=CMP.u.get(r.id);if(!u)CMP.u.set(r.id,u=URL.createObjectURL(r.blob));return u};
@@ -2167,11 +2173,13 @@ function drawCmp(){
  const C=CMP,w=$('#cmpw'),L=C.list,nm=(MACROS.find(m=>m.id===C.id)||L[0].mr).name,one=C.mode==='one';w.hidden=false;
  w.innerHTML=`<div class="bar"><button data-q="close">閉じる</button><b style="flex:1;text-align:center;overflow-wrap:anywhere">${esc(nm)}</b><button data-q="mode">${one?'一覧':'切り替え'}</button></div>
  ${C.runs.length>1?`<select data-q="run" aria-label="どの回を見る？">${C.runs.map(([k,t])=>`<option value="${esc(k)}"${k===C.run?' selected':''}>${new Date(t).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})} の回</option>`).join('')}</select>`:''}
+ ${C.seeds.length?`<select data-q="sd" aria-label="どのシードを見る？">${C.seeds.map((x,i)=>`<option value="${esc(x)}"${x===C.sd?' selected':''}>シード${i+1}（${esc(x)}）だけ</option>`).join('')}<option value=""${C.sd?'':' selected'}>全部のシードを並べる</option></select>`:''}
  ${one?`<div id="cmpl"></div><div id="cmpst"></div><div id="cmpi" class="mute" style="text-align:center"></div>
  <div class="bar"><button data-q="prev" aria-label="前">←</button><input id="cmpr" type="range" min="0" max="${L.length-1}" step="1" value="${C.i}" style="flex:1;min-width:0" aria-label="画像を切り替える"><button data-q="next" aria-label="次">→</button></div>
  <div class="row"><button data-q="zoom"></button><button data-q="fav"></button><button data-q="open">詳しく</button>${(L[0].mr.keys||[]).length?'<button data-q="use" class="pri">この値を使う</button>':''}</div>`
  :`<div class="bar"><span class="mute" style="flex:1">${L.length}枚（タップで大きく）</span>${[2,3,4].map(n=>`<button class="chip${C.col===n?' on':''}" data-col="${n}">${n}列</button>`).join('')}</div><div id="cmpgr" style="grid-template-columns:repeat(${C.col},minmax(0,1fr))">${L.map((r,i)=>`<button data-i="${i}" class="${i===C.i?'on':''}"><img loading="lazy" style="aspect-ratio:${dims(r).join('/')}" src="${cmpU(r)}" alt=""><span>${esc(r.label||i+1)}</span></button>`).join('')}</div>`}`;
- const s=w.querySelector('select');if(s)s.onchange=()=>openCmp(C.id,s.value);
+ const s=w.querySelector('[data-q=run]');if(s)s.onchange=()=>openCmp(C.id,s.value);
+ const z=w.querySelector('[data-q=sd]');if(z)z.onchange=()=>openCmp(C.id,C.run,z.value,C.sd&&z.value?CMP.i:0);
  if(one){$('#cmpr').oninput=e=>cmpGo(+e.target.value);cmpGo(C.i);cmpTouch()}else{const o=w.querySelector('#cmpgr .on');if(o&&C.i)o.scrollIntoView({block:'center'})}
 }
 /* 位置と拡大はそのままで、画像だけを入れ替える。読み込めてから替えるので、ちらつかない */
@@ -2328,7 +2336,7 @@ $('#mGa').onclick=()=>gaSheet(null);
 const lItems=l=>l.key?setItems(l):mItems(l.raw);
 const mItems=raw=>raw.split('\n').map(x=>x.trim().replace(/,\s*$/,'')).filter(Boolean);
 function readMed(){const q=n=>$('#medit').querySelector(`[name=${n}]`);
- MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;MED.same=q('same').checked;MED.open=$('#medit').querySelector('#mmore').open;
+ MED.name=q('name').value.trim();MED.prompt=q('prompt').value.trim();for(const k of['mode','n','max','wait','src'])MED[k]=q(k).value;{const v=q('same').value;if(v==='diff'&&MED.same)MED.n=q('n').value=1;MED.same=v!=='diff';if(v==='same')MED.n=1;else if(v==='multi')MED.n=Math.max(2,Math.min(20,Math.round(+q('sn').value)||3))}MED.open=$('#medit').querySelector('#mmore').open;
  MED.lists=[...$('#medit').querySelectorAll('[data-l]')].map(d=>d.dataset.k?{key:d.dataset.k,name:SETK[d.dataset.k].n,to:0,...(SETK[d.dataset.k].o?{items:[...d.querySelectorAll('input:checked')].map(i=>i.value)}:{rg:[...d.querySelectorAll('[data-r]')].map(i=>i.value)}),...(d.querySelector('[data-tg]')&&d.querySelector('[data-tg]').value?{tg:d.querySelector('[data-tg]').value,tgn:d.querySelector('[data-tg]').selectedOptions[0].textContent.replace(/（使用中ではありません）$/,'')}:{})}:({name:d.querySelector('input').value.trim(),to:+d.querySelector('[data-to]').value,raw:d.querySelector('textarea').value}));
 }
 /* 入力に合わせて「できあがりの確認」だけを書き直す（入力欄は作り直さない） */
@@ -2336,12 +2344,15 @@ function drawMprev(){
  const e=$('#mprev');if(!e||!MED)return;
  $('#medit').querySelectorAll('[data-l]').forEach((d,i)=>{d.querySelector('[data-c]').textContent=lItems(MED.lists[i]).length+'個'});
  $('#mmh').textContent=MODEH[MED.mode];
+ {const v=$('#medit').querySelector('[name=same]').value;$('#msn').hidden=v!=='multi';$('#mnw').hidden=v!=='diff';
+  $('#msh').textContent={same:'構図がほぼ同じになり、設定や言葉の違いだけを見比べられます。',multi:'同じ内容をシードの数だけ作ります。どのシードでも同じ傾向かが分かり、比べる画面でシードごとに見られます。',diff:'1枚ごとに構図から変わります。違いが設定のせいか、シードのせいかは分かりにくくなります。'}[v]
+   +(v==='diff'?'':'シードは「生成」タブの数字を使い、空欄なら実行するたびに新しく決めます。')}
  const all=MED.lists.map(l=>({...l,items:lItems(l)}));
  if(!all.length||all.some(l=>!l.items.length)){e.innerHTML='<p class="mute" style="margin:0">すべての「変えたいもの」に中身を入れると、ここに枚数とできあがりの例が出ます。</p>';return}
  const m=cleanM({...MED,lists:all,pos:0}),s=MED.src==='keep'&&MED.s?MED.s:collect(),base=MED.prompt||s.prompt||'',t=mTotal(m),n=Math.min(t,mLim(m)),picks=[];
  for(let i=0;i<Math.min(3,n);i++)picks.push(mPicks(m,i*m.n));
  const show=picks.slice(0,Math.ceil(n/m.n)),hi=x=>esc(x).replace(/\u0001/g,'<mark>').replace(/\u0002/g,'</mark>'),ex=mApply(m,base,s.chars,picks[0].map(x=>'\u0001'+x+'\u0002'));
- e.innerHTML=`<b>${n>=INF?'止めるまで作り続けます':`${m.mode==='combo'&&all.length>1?all.map(l=>esc(l.name||'リスト')+l.items.length+'個').join(' × ')+(m.n>1?` × ${m.n}枚ずつ`:'')+' ＝ ':''}全部で${nText(t)}`}</b>${n<t&&n<INF?`<div class="mute">1回の実行で${nText(n)}ずつ作ります</div>`:''}
+ e.innerHTML=`<b>${n>=INF?'止めるまで作り続けます':`${m.mode==='combo'&&all.length>1?all.map(l=>esc(l.name||'リスト')+l.items.length+'個').join(' × ')+(m.n>1?m.same?` × シード${m.n}種類`:` × ${m.n}枚ずつ`:'')+' ＝ ':''}全部で${nText(t)}`}</b>${n<t&&n<INF?`<div class="mute">1回の実行で${nText(n)}ずつ作ります</div>`:''}
  <div class="mute">${show.map((p,i)=>`${m.mode==='rand'?'例':i*m.n+1+'枚目'}：${p.map((x,z)=>esc(pLab(all[z],x))).join(' ／ ')}`).join('<br>')}${n>show.length*m.n?'<br>…':''}</div>
  <div class="mute">${m.mode==='rand'?'例のプロンプト':'1枚目のプロンプト'}${all.some(l=>!l.key)?'（色の部分が入れ替わります）':'（全部同じ。設定だけが変わります）'}</div><pre class="mex">${hi(ex.prompt)}${ex.chars.map((c,i)=>c.on&&c.prompt.trim()?`\n\n［${i+1}人目］${hi(c.prompt)}`:'').join('')}</pre>
  ${base.trim()?'':'<p style="color:var(--bad);margin:0">「生成」タブのプロンプトがまだ空です。実行する前に、キャラや画風を書いてください。</p>'}`;
@@ -2364,10 +2375,10 @@ function drawMed0(){
  ${m.lists.map((l,i)=>l.key?setRow(l,i):`<div class="lib" data-l="${i}"><div class="row"><label>何を変える？<input value="${esc(l.name)}" placeholder="表情"></label><button data-e="rm" data-i="${i}" class="bad">外す</button></div><label><span class="bar"><span style="flex:1">候補（1行に1つ）</span><span class="mute" data-c></span></span><textarea placeholder="smile&#10;crying&#10;angry">${esc(l.raw)}</textarea></label>${multi?to(l):`<details><summary class="mute">2人以上の絵で、1人だけ変えたいとき</summary>${to(l)}</details>`}</div>`).join('')}
  <div class="row"><button data-e="add">＋ 変えたい言葉を増やす</button>${Object.keys(SETK).some(k=>!m.lists.some(l=>l.key===k))?`<label style="flex:1 1 100%">＋ 生成の設定も変える<select data-adds><option value="">選んでください</option>${Object.keys(SETK).filter(k=>!m.lists.some(l=>l.key===k)).map(k=>`<option value="${k}">${SETK[k].n}</option>`).join('')}</select></label>`:''}</div></div>
  <div class="mstep"><b>2. 組み合わせ方</b>${pick('選び方','mode',m.mode,MODES)}<p class="mute" id="mmh" style="margin:0"></p></div>
- <div class="mstep"><b>3. できあがりの確認</b><div id="mprev" class="col"></div></div>
+ <div class="mstep"><b>3. シード</b><label>シードをどうする？<select name="same">${[['same','全部同じシードを使う'],['multi','何種類かのシードで、それぞれ試す'],['diff','1枚ごとにシードを変える']].map(([v,n])=>`<option value="${v}"${v===(m.same?m.n>1?'multi':'same':'diff')?' selected':''}>${n}</option>`).join('')}</select></label><label id="msn"${m.same&&m.n>1?'':' hidden'}>シードの種類（2〜20）<input name="sn" type="number" inputmode="numeric" min="2" max="20" value="${m.same&&m.n>1?m.n:3}"></label><p class="mute" id="msh" style="margin:0"></p></div>
+ <div class="mstep"><b>4. できあがりの確認</b><div id="mprev" class="col"></div></div>
  <details id="mmore"${m.open?' open':''}><summary>詳しい設定（そのままでも使えます）</summary><div class="col">
- <div class="row">${field('同じ内容で何枚ずつ','n',m.n,'number','inputmode="numeric" min="1" max="20"')}${field('1回に作る枚数','max',m.max||'','number','inputmode="numeric" min="1" placeholder="制限なし"')}${field('1枚ごとの待ち時間（2〜60秒）','wait',m.wait,'number','inputmode="numeric" min="2" max="60"')}</div>
- <label class="inline"><input type="checkbox" name="same"${m.same?' checked':''}>全部同じシードで作る（構図が大きく変わりにくくなります）</label>
+ <div class="row"><span id="mnw" style="flex:1 1 140px">${field('同じ内容で何枚ずつ','n',m.n,'number','inputmode="numeric" min="1" max="20"')}</span>${field('1回に作る枚数','max',m.max||'','number','inputmode="numeric" min="1" placeholder="制限なし"')}${field('1枚ごとの待ち時間（2〜60秒）','wait',m.wait,'number','inputmode="numeric" min="2" max="60"')}</div>
  ${pick('モデルやサイズなどの設定','src',m.src,[['tab','実行するときの「生成」タブに合わせる'],...(m.s?[['keep','このマクロに保存済みの設定を使う']]:[]),['save','今の「生成」タブの設定をこのマクロに保存する']])}
  <label>このマクロ専用のプロンプト（空欄なら「生成」タブのものを使う）<textarea name="prompt" placeholder="1girl, 【表情】, 【ポーズ】, night">${esc(m.prompt)}</textarea></label>
  <p class="mute" style="margin:0">候補は、ふつうはプロンプトの最後に入ります。途中に入れたいときは、プロンプトの中の入れたい場所に【表情】のように書きます。</p></div></details>
@@ -2546,7 +2557,7 @@ async function runChain(list,fresh,single){
    if(!m.ga&&c!==R.cur&&(!k||!m.run))m.run=nid();   // 比べるときに、どの回の画像かを見分ける
    R.cur=c;R.gen=true;R.tj=Date.now();drawRun();
    const p=m.ga==='mix'?[gaRoll(m.id,m.gk)]:mPicks(m,k),pl=p.map((x,z)=>pLab(m.lists[z],x));R.now=pl.join(', ');drawRun();
-   return{s:{...q.s,...mApply(m,q.base,q.s.chars,p),...mSet(m,q.s,p)},extra:extraOf(q.s),...(m.ga?{}:{mr:{id:m.id,run:m.run,name:m.name,k,keys:m.lists.filter(l=>l.key).map(l=>l.key)}}),label:m.ga==='mix'?'':pl.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?m.seed:rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
+   return{s:{...q.s,...mApply(m,q.base,q.s.chars,p),...mSet(m,q.s,p)},extra:extraOf(q.s),...(m.ga?{}:{mr:{id:m.id,run:m.run,name:m.name,k,keys:m.lists.filter(l=>l.key).map(l=>l.key)}}),label:m.ga==='mix'?'':pl.map((x,z)=>m.lists[z].to?m.lists[z].to+'人目:'+x:x).join(' / ').slice(0,120),seed:m.same?mSeed(m,k):rnd(),tag:R.list.length>1?m.name:'',wait:m.wait*1000};
   }};
  if(fresh)[...$('#mres').children].forEach(dropCard);
  const tick=setInterval(()=>{const x=$('#mNow'),y=$('#mEnd');if(x)x.textContent=runNow();if(y)y.textContent=runEnd()},500);
@@ -3438,7 +3449,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v84';let updN='',updGo=false,updAt=0;
+const VER='v85';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
