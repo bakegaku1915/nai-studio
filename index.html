@@ -106,7 +106,9 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--accent);
 #shbadge{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top,0px));background:#1d7a4d;color:#fff;border-radius:8px;padding:6px 12px;font-size:15px;font-weight:700;pointer-events:none;transition:top .2s}
 #shbadge.wait{background:#8a5a00}#show.ui #shbadge{top:calc(68px + env(safe-area-inset-top,0px))}
 #shsave.done{background:#1d7a4dcc}
-#shok{position:absolute;left:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;background:#000c;color:#fff;border-radius:8px;padding:6px 12px 6px 6px;font-size:13px;pointer-events:none}
+#shq{position:absolute;left:12px;bottom:calc(20px + env(safe-area-inset-bottom,0px));display:flex;gap:6px}#shq button{min-height:52px;min-width:54px;padding:0 10px;opacity:.8;font-weight:700}#shq .on{opacity:1}#shq [data-h=fav2].on{background:#b3264acc}#shq [data-h=bad].on{background:#a35a00dd}
+.bdm{position:absolute;right:4px;bottom:4px;background:#a35a00;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;z-index:1}.bdm[hidden]{display:none}
+#shok{position:absolute;left:12px;bottom:calc(84px + env(safe-area-inset-bottom,0px));display:flex;align-items:center;gap:8px;background:#000c;color:#fff;border-radius:8px;padding:6px 12px 6px 6px;font-size:13px;pointer-events:none}
 #shok img{width:40px;height:40px;object-fit:cover;border-radius:4px}
 #shinfo{position:absolute;left:12px;right:12px;bottom:calc(140px + env(safe-area-inset-bottom,0px));max-height:5em;overflow:hidden;background:#0009;color:#fff;border-radius:8px;padding:6px 10px;font-size:12.5px;overflow-wrap:anywhere;pointer-events:none}
 .sv{position:absolute;right:4px;top:4px;background:#1d7a4d;color:#fff;border-radius:4px;padding:0 6px;font-size:12px;font-weight:700;z-index:1}
@@ -284,7 +286,7 @@ iframe.gaf{position:fixed;left:-9999px;top:0;width:390px;height:800px;border:0;v
 </section>
 
 <section id="p-his" hidden>
- <div class="row"><input id="hq" type="search" placeholder="プロンプトで検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
+ <div class="row"><input id="hq" type="search" placeholder="プロンプト・♥・破綻で検索" aria-label="履歴を検索"><button id="hfav" class="chip">♥だけ</button><button id="huns" class="chip">未保存だけ</button><button id="hbad" class="chip">破綻だけ</button><button id="hor" class="chip on" hidden></button><button id="hsel" class="chip">選択</button><button id="hshow" class="chip">スライドショー</button><button id="htime" class="chip">生成時間の統計</button></div>
  <button id="hwant" class="pri" style="width:100%;margin-top:8px" hidden></button>
  <div class="row" id="hbar" hidden><button id="hdel" class="bad">削除</button><button id="hsave" class="pri">端末に保存</button><button id="hfv">♥にする</button><button id="hsv">保存済みの印</button><button id="hall">すべて選ぶ</button></div>
  <div class="row" id="htags" style="margin-top:8px;gap:6px"></div>
@@ -448,15 +450,15 @@ const dbAll=async()=>{const all=await tx('readonly',s=>s.getAll()),m=new Map((aw
 const dbPut=r=>tx('readwrite',s=>s.put(r));
 /* 1項目だけ書き換える（古い写しで♥や保存済みを上書きしない）。画面の印も合わせて直す */
 async function patchRec(rec,ch,rx){
- if(!rx){if('fav'in ch)hsMark(hsF,'hist',rec.id,ch.fav);if('saved'in ch)hsMark(hsV,'saved',rec.id,ch.saved)}
+ if(!rx){if('fav'in ch)hsMark(hsF,'hist',rec.id,ch.fav);if('saved'in ch)hsMark(hsV,'saved',rec.id,ch.saved);if('bad'in ch)hsMark(hsB,'hist',rec.id,ch.bad)}
  Object.assign(rec,ch);
  for(const b of BOXES)for(const c of $('#'+b).children)if(c._rec&&c._rec.id===rec.id){Object.assign(c._rec,ch);cardMarks(c)}
  hList.forEach((h,i)=>{if(h.id===rec.id){Object.assign(h,ch);const b=$('#hgrid').querySelector(`[data-i="${i}"]`);if(b)gridMarks(b,h)}});
  try{await markTx('readwrite',o=>{const g=o.get(rec.id);g.onsuccess=()=>o.put(Object.assign(g.result||{id:rec.id},ch))})}catch(e){toast('♥や保存済みの印を保存できませんでした')}
 }
 const markSaved=rs=>Promise.all(rs.filter(r=>!r.saved||r.want).map(r=>patchRec(r,{saved:true,want:false})));
-function cardMarks(c){const r=c._rec,f=c.querySelector('[data-a=fav]'),b=c.querySelector('[data-a=save]');f.textContent=r.fav?'♥':'♡';b.textContent=r.saved?'✓ 済':'保存';b.classList.toggle('done',!!r.saved);c.querySelector('.sv').hidden=!r.saved}
-function gridMarks(b,r){b.querySelectorAll('.fav,.sv').forEach(x=>x.remove());b.insertAdjacentHTML('beforeend',(r.fav?'<span class="fav">♥</span>':'')+(r.saved?'<span class="sv" aria-label="保存済み">✓</span>':''))}
+function cardMarks(c){const r=c._rec,f=c.querySelector('[data-a=fav]'),b=c.querySelector('[data-a=save]');f.textContent=r.fav?'♥':'♡';b.textContent=r.saved?'✓ 済':'保存';b.classList.toggle('done',!!r.saved);c.querySelector('.sv').hidden=!r.saved;c.querySelector('.bdm').hidden=!r.bad}
+function gridMarks(b,r){b.querySelectorAll('.fav,.sv,.bdm').forEach(x=>x.remove());b.insertAdjacentHTML('beforeend',(r.fav?'<span class="fav">♥</span>':'')+(r.saved?'<span class="sv" aria-label="保存済み">✓</span>':'')+(r.bad?'<span class="bdm">破綻</span>':''))}
 const dbDel=async id=>{await tx('readwrite',s=>s.delete(id));await markTx('readwrite',s=>s.delete(id)).catch(()=>{})};
 const dbClear=async()=>{await tx('readwrite',s=>s.clear());await markTx('readwrite',s=>s.clear()).catch(()=>{})};
 
@@ -1546,7 +1548,7 @@ const dims=r=>r.settings.out||[+r.settings.w||1,+r.settings.h||1],resList=()=>[.
 function showResult(rec,box,append){
  const url=URL.createObjectURL(rec.blob);
  const d=document.createElement('div');d.className='card';d._u=url;d._rec=rec;d.dataset.id=rec.id;const [W,H]=dims(rec);
- d.innerHTML=`<span class="sv"${rec.saved?'':' hidden'}>✓ 保存済み</span><img loading="lazy" style="aspect-ratio:${W}/${H}" src="${url}" alt="生成画像を開く" data-a="open" role="button" tabindex="0">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${W}×${H}${rec.ms?'・'+secT(rec.ms):''}</div><div class="b"><button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 済':'保存'}</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
+ d.innerHTML=`<span class="sv"${rec.saved?'':' hidden'}>✓ 保存済み</span><span class="bdm" style="top:4px;bottom:auto;right:auto;left:4px"${rec.bad?'':' hidden'}>破綻</span><img loading="lazy" style="aspect-ratio:${W}/${H}" src="${url}" alt="生成画像を開く" data-a="open" role="button" tabindex="0">${rec.label?`<div class="m"><b>${esc(rec.label)}</b></div>`:''}<div class="m mute">seed ${esc(rec.settings.seed)}・${W}×${H}${rec.ms?'・'+secT(rec.ms):''}</div><div class="b"><button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 済':'保存'}</button><button data-a="fav">${rec.fav?'♥':'♡'}</button></div>`;
  d.onclick=async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='open')openView(rec,null,()=>[...box.children].map(c=>c._rec));else if(a==='save')saveImg(rec);
   else if(a==='fav')patchRec(rec,{fav:!rec.fav})};
@@ -1755,7 +1757,7 @@ function openView(rec,after,list){
  v.innerHTML=`<div class="row" style="align-items:center"><button data-a="close">戻る</button><span class="mute" style="flex:1">${new Date(rec.createdAt).toLocaleString('ja-JP')}${rec.label?'・'+esc(rec.label):''}</span></div><img src="${viewUrl}" alt="生成画像" draggable="false">
  ${L.length>1?`<div class="vnav"><button data-a="prev" aria-label="前の画像"${li<1?' disabled':''}>←</button><span class="mute">${li+1} / ${L.length}</span><button data-a="next" aria-label="次の画像"${li>=L.length-1?' disabled':''}>→</button></div>`:''}
  <div id="vgrp" hidden></div>
- <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood||s.tool||s.enh?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="tool">加工ツール</button><button data-a="enh">Enhance</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${(s.vibes||[]).length?'<button data-a="vib">ポーションを取り出す</button>':''}${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
+ <div class="row" style="margin-bottom:12px"><button data-a="use" class="pri">この設定を使う</button>${s.inpaint||s.up||s.mood||s.tool||s.enh?'':'<button data-a="again">シードを変えて再生成</button>'}<button data-a="mass">似せて量産</button><button data-a="mood">表情差分</button><button data-a="tool">加工ツール</button><button data-a="enh">Enhance</button><button data-a="show">スライドショー</button><button data-a="i2i">この画像から生成</button><button data-a="paint">部分修正</button>${(s.vibes||[]).length?'<button data-a="vib">ポーションを取り出す</button>':''}${s.up?'':'<button data-a="up">高解像度化</button>'}<button data-a="save"${rec.saved?' class="done"':''}>${rec.saved?'✓ 保存済み':'保存'}</button><button data-a="card">共有カード</button><button data-a="fav">${rec.fav?'♥':'♡'}</button><button data-a="brk">${rec.bad?'✓ 破綻':'破綻の印'}</button><button data-a="del" class="bad">削除</button></div><div class="row"><button id="vstop" data-a="stop"${busy?'':' hidden'}>停止</button></div><div id="vst" class="st mute" role="status"></div>
  <div class="row"><h2 style="margin:0;flex:1">プロンプト</h2><button data-a="cp">コピー</button><button data-a="keep">帳に保存</button></div><pre>${esc(s.prompt)}</pre>${recTok(s)}<h2>ネガティブプロンプト</h2><pre>${esc(s.negative)}</pre>${recTok(s,true)}${(s.chars||[]).length?`<h2>キャラクタープロンプト</h2>${s.chars.map((c,i)=>`<p class="mute" style="margin:6px 0 2px">キャラクター${i+1}</p><pre>${esc(c.prompt)}${c.uc?'\n\nネガティブプロンプト：'+esc(c.uc):''}</pre><p class="mute" style="margin:4px 0 0">${tagN(c.prompt)}タグ・約${tokEst(c.prompt).toLocaleString('ja-JP')} トークン</p>`).join('')}`:''}
  <p class="mute">${rec.ms?`生成時間 ${secT(rec.ms)}<br>`:''}${s.mood?`表情差分（${esc(moodJp(s.mood))}）<br>`:''}${s.tool?`加工ツール（${esc(toolJp(s.tool))}）<br>`:''}${s.i2i?`画像から生成（変化の強さ ${ie2(s.i2i.str)}・ノイズ ${ie2(s.i2i.noise)}）<br>`:''}${s.inpaint?`部分修正（変化の強さ ${ie2(s.inpaint.str)}）<br>`:''}${esc(mdlName(s.model))}・${W}×${H}・steps ${s.steps}・scale ${s.scale}${s.rescale?`・再調整 ${s.rescale}`:''}・${esc(smpName(s.sampler))}・${esc(s.noise_schedule)}・seed ${esc(s.seed)}${s.qp&&s.qp!=='none'?'・Quality Tags '+(QN.find(x=>x[0]===s.qp)||[])[1]:''}${s.ucp&&s.ucp!=='none'?'・UC Preset '+(UN.find(x=>x[0]===s.ucp)||[])[1]:''}${s.vplus?'・多様性':''}${s.tbg?'・背景透過':''}</p>${(s.vibes||[]).length?`<h2>ポーション</h2><div class="col">${s.vibes.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：情報抽出度 ${ie2(x.ie)}・参照強度 ${ie2(x.str)}${VIBES.some(v=>v.id===x.id)?'':'（削除済み）'}</div>`).join('')}${s.vnorm===false?'':'<div class="mute">参照強度の自動調整：オン</div>'}</div>`:''}${(s.crefs||[]).length?`<h2>キャラクター参照</h2><div class="col">${s.crefs.map(x=>`<div class="mute">${esc(x.name||'（名前なし）')}：${esc(CTYPE[x.type]||x.type)}・強度 ${ie2(x.str)}・忠実度 ${ie2(x.fid)}${CREFS.some(c=>c.id===x.id)?'':'（削除済み）'}</div>`).join('')}</div>`:''}`;
  v.hidden=false;v.scrollTop=0;drawGrp(rec);
@@ -1773,6 +1775,7 @@ function openView(rec,after,list){
   else if(a==='keep'){libAddItem({title:(rec.label||s.prompt.split(',')[0]||'無題').slice(0,30),kind:'prompt',text:s.prompt,tags:[]});toast('帳に保存しました')}
   else if(a==='use'||a==='again'){const miss=apply({...s,rseed:a==='again',count:1},true);persistForm();v.hidden=true;go('gen');if(a==='again')generate();else toast(miss?`設定を読み込みました（ポーション${miss}枚は削除済みのため外しました）`:'設定を読み込みました')}
   else if(a==='fav'){const b=e.target;await patchRec(rec,{fav:!rec.fav});b.textContent=rec.fav?'♥':'♡'}
+  else if(a==='brk'){const b=e.target;await patchRec(rec,{bad:!rec.bad});b.textContent=rec.bad?'✓ 破綻':'破綻の印'}
   else if(a==='del'){await dbDel(rec.id).catch(()=>{});hsDel([rec.id]);forget([rec.id]);v.hidden=true;if(after)after();toast('削除しました')}};
 }
 
@@ -1855,9 +1858,11 @@ async function timeSheet(){
 $('#htime').onclick=timeSheet;
 
 /* ---------- history ---------- */
-let WANT=[],hisUrls=[],hfav=false,huns=false,hsel=null,hList=[];
-const hisHit=r=>{const q=$('#hq').value.trim().toLowerCase();return(!hfav||r.fav)&&(!huns||!r.saved)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))};
-const hisBtn=(r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}${r.saved?'<span class="sv" aria-label="保存済み">✓</span>':''}</button>`};
+let WANT=[],hisUrls=[],hfav=false,huns=false,hbad=0,hor=false,hsel=null,hList=[];
+/* 検索欄に「♥」「お気に入り」「破綻」と入れても、印で探せる（ほかの言葉と空白で並べてよい） */
+const hisHit=r=>{let qf=false,qb=false;const q=$('#hq').value.trim().toLowerCase().split(/\s+/).filter(w=>/^(♥|♡|❤️?|お気に入り)$/.test(w)?(qf=true,false):w==='破綻'?(qb=true,false):true).join(' ');
+ const mk=hfav&&hbad===1&&hor?r.fav||r.bad:(!hfav||r.fav)&&(!hbad||(hbad===1)===!!r.bad);return mk&&(!qf||r.fav)&&(!qb||r.bad)&&(!huns||!r.saved)&&(!q||(r.settings.prompt+'\n'+(r.label||'')).toLowerCase().includes(q))};
+const hisBtn=(r,i)=>{const u=URL.createObjectURL(r.thumb||r.blob);hisUrls.push(u);return `<button data-i="${i}" class="${hsel&&hsel.has(r.id)?'sel':''}" aria-label="履歴 ${i+1}"><img loading="lazy" src="${u}" alt="">${r.fav?'<span class="fav">♥</span>':''}${r.saved?'<span class="sv" aria-label="保存済み">✓</span>':''}${r.bad?'<span class="bdm">破綻</span>':''}</button>`};
 const hisCount=()=>{$('#hcount').textContent=hList.length+'枚'+(hsel?`（選択 ${hsel.size}）`:'')};
 /* 履歴を開いている間にできた画像を、その場で先頭に足す（消えた画像は外す）。指で触れている間は待ち、見ている場所は動かさない */
 let hisRun=Promise.resolve(),hisTouch=0,hisWait=[],hisT=0;
@@ -1919,8 +1924,11 @@ $('#hgrid').onclick=e=>{
 };
 $('#htags').onclick=e=>{const b=e.target.closest('[data-t]');if(b){$('#hq').value=b.dataset.t;renderHistory()}};
 $('#hq').oninput=renderHistory;
-$('#hfav').onclick=()=>{hfav=!hfav;$('#hfav').classList.toggle('on',hfav);renderHistory()};
+$('#hfav').onclick=()=>{hfav=!hfav;hisChips();renderHistory()};
 $('#hwant').onclick=()=>{if(WANT.length)saveWant(WANT)};
+$('#hbad').onclick=()=>{hbad=(hbad+1)%3;hisChips();renderHistory()};
+$('#hor').onclick=()=>{hor=!hor;hisChips();renderHistory()};
+function hisChips(){$('#hfav').classList.toggle('on',hfav);const b=$('#hbad');b.classList.toggle('on',!!hbad);b.textContent=hbad===2?'破綻を除く':'破綻だけ';const o=$('#hor');o.hidden=!(hfav&&hbad===1);o.textContent=hor?'♥か破綻のどちらか':'♥と破綻の両方'}
 $('#huns').onclick=()=>{huns=!huns;$('#huns').classList.toggle('on',huns);renderHistory()};
 $('#hsv').onclick=async()=>{
  if(!hsel||!hsel.size)return toast('画像を選んでください');
@@ -3129,7 +3137,7 @@ $('#phBtn').onclick=()=>{
 };
 
 /* ---------- スライドショー ---------- */
-const SHDEF={sec:4,fx:'fade',dur:.8,order:'list',loop:true,until:false,fit:'contain',pan:false,favOnly:false,tap:'ui',info:false,bg:'#000000'};
+const SHDEF={sec:4,fx:'fade',dur:.8,order:'list',loop:true,until:false,fit:'contain',pan:false,favOnly:false,tap:'ui',info:false,bg:'#000000',fresh:'end',noBad:false};
 const SHFX=[['fade','フェード'],['slide','横にスライド'],['up','下からスライド'],['zoom','ズームしながらフェード'],['blur','ぼかしながらフェード'],['wipe','横から切り替え'],['rand','毎回ランダム'],['none','なし（すぐ切り替え）']];
 let SHS={...SHDEF,...LS.get('show',{})},SH=null;
 function dlRec(r){const a=document.createElement('a'),u=URL.createObjectURL(r.blob);a.href=u;a.download=fileName(r);document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)}
@@ -3137,6 +3145,7 @@ function dlRec(r){const a=document.createElement('a'),u=URL.createObjectURL(r.bl
 function shOrder(all,cur,start,done){
  all=all.slice();if(SHS.order==='rev')all.reverse();
  if(SHS.until){const a=Math.max(0,all.findIndex(r=>start&&r.id===start.id)),b=all.findIndex((r,i)=>i>a&&done.has(r.id));all=all.slice(a,b<0?undefined:b+1)}
+ if(SHS.noBad&&all.some(r=>!r.bad))all=all.filter(r=>!r.bad);
  let l=SHS.favOnly?all.filter(r=>r.fav):all.slice();if(!l.length)l=all.slice();
  if(SHS.order==='rand'){for(let i=l.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[l[i],l[j]]=[l[j],l[i]]}const k=l.findIndex(r=>cur&&r.id===cur.id);if(k>0)[l[0],l[k]]=[l[k],l[0]]}
  return l;
@@ -3145,19 +3154,41 @@ async function shWake(){try{if(SH&&!SH.lock)SH.lock=await navigator.wakeLock.req
 /* src：元の一覧。流している間にできた画像を、ここから足す（選んだ画像だけを流すときは渡さない） */
 function openShow(all,rec,back,src){
  all=all.filter(Boolean);if(!all.length)return toast('画像がありません');
- const done=new Set(all.filter(r=>r.saved).map(r=>r.id)),list=shOrder(all,rec,rec,done);
- SH={all,list,done,start:rec,src,cur:null,fresh:new Set(),i:Math.max(0,list.findIndex(r=>rec&&r.id===rec.id)),back,play:true,dir:1,seq:0,layer:null,queue:new Map(all.filter(r=>r.want).map(r=>[r.id,r])),t:0,lock:null};
+ const done=new Set(all.filter(r=>r.saved).map(r=>r.id)),rs=src&&shResume(all),list=rs?rs.list:shOrder(all,rec,rec,done),first=rec;if(rs)rec=rs.rec;
+ SH={all,list,done:rs?rs.done:done,start:rs?rs.start:rec,src,first,cur:null,fresh:new Set(),i:Math.max(0,list.findIndex(r=>rec&&r.id===rec.id)),back,play:true,dir:1,seq:0,layer:null,queue:new Map(all.filter(r=>r.want).map(r=>[r.id,r])),t:0,lock:null};
  const s=$('#show');
  s.innerHTML=`<div id="shst"></div><div id="shinfo" hidden></div><div id="shbadge" role="status" hidden></div>
- <div class="shui shtop"><button data-h="close">閉じる</button><span id="shn"></span><button data-h="set">設定</button></div>
- <div class="shui shbot"><button data-h="prev" aria-label="前の画像">←</button><button data-h="play">一時停止</button><button data-h="dir">逆再生</button><button data-h="next" aria-label="次の画像">→</button><button data-h="fav" aria-label="お気に入り">♡</button></div>
+ <div class="shui shtop"><button data-h="close">閉じる</button><span id="shn"></span><button data-h="top" hidden>最初から</button><button data-h="set">設定</button></div>
+ <div class="shui shbot"><button data-h="prev" aria-label="前の画像">←</button><button data-h="play">一時停止</button><button data-h="dir">逆再生</button><button data-h="next" aria-label="次の画像">→</button></div>
+ <div id="shq"><button data-h="fav2" aria-label="お気に入り">♡</button><button data-h="bad" aria-label="破綻の印">破綻</button><button data-h="stop" aria-label="一旦中断">中断</button></div>
  <button id="shmenu" data-h="ui" aria-label="操作ボタンを出す・隠す">≡</button><button id="shsave" data-h="save">保存</button><div id="shok" role="status" hidden></div>`;
  s.hidden=false;s.style.background=SHS.bg;
  try{const f=document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen({navigationUI:'hide'});f&&f.catch(()=>{})}catch(e){}
- shWake();shUi(true);shGo(SH.i,1,true);
+ shWake();shUi(true);if(rs){LS.set('shstop',null);if(rs.dir<0){SH.dir=-1;$('#show [data-h=dir]').textContent='順再生'}$('#show [data-h=top]').hidden=false;toast('中断したところから始めます')}shGo(SH.i,1,true);
 }
+/* 一旦中断：並びと今の画像を覚えて閉じる。次に開いたとき、そこから流す */
+function shStop(){
+ const S=SH;if(!S||!S.rec)return;const c=S.list.indexOf(S.rec),n=S.list.length;
+ if(!S.src){closeShow();return toast('選んだ画像だけのスライドショーなので、続きは覚えていません')}
+ LS.set('shstop',{ids:S.list.map(r=>r.id),cur:S.rec.id,start:S.start&&S.start.id,done:S.list.filter(r=>S.done.has(r.id)).map(r=>r.id),dir:S.dir,at:Date.now()});
+ closeShow();toast(`中断しました。次はこの画像（${c+1} / ${n}）から始まります`);
+}
+function shResume(all){
+ const R=LS.get('shstop',null);if(!R||!Array.isArray(R.ids))return null;
+ const by=new Map(all.map(r=>[r.id,r])),known=new Set(R.ids),list=R.ids.map(id=>by.get(id)).filter(Boolean);
+ // 別の一覧（絞り込みや、ほかのマクロの結果）から開いたときは使わず、覚えたままにする
+ if(!list.length||!by.has(R.cur)&&list.length<R.ids.length/2)return null;
+ let i=R.ids.indexOf(R.cur),rec=null;const st=R.dir<0?-1:1;for(let k=i;k>=0&&k<R.ids.length&&!rec;k+=st)rec=by.get(R.ids[k]);rec=rec||list[0];
+ const add=SHS.until?[]:all.filter(r=>!known.has(r.id)&&(!SHS.favOnly||r.fav)&&!(SHS.noBad&&r.bad)).sort((a,b)=>a.createdAt-b.createdAt);   // 中断している間にできた画像
+ return{list:st<0?[...add.reverse(),...list]:[...list,...add],rec,dir:st,start:by.get(R.start)||rec,done:new Set(R.done||[])};
+}
+/* 最初から流し直す */
+function shTop(){const S=SH;S.done=new Set(S.all.filter(r=>r.saved).map(r=>r.id));S.start=S.first;S.dir=1;$('#show [data-h=dir]').textContent='逆再生';S.list=shOrder(S.all,S.first,S.first,S.done);S.play=true;$('#show [data-h=top]').hidden=true;shPlay();shGo(Math.max(0,S.list.findIndex(r=>S.first&&r.id===S.first.id)),1)}
+/* 流したまま印を付ける。切り替わる瞬間に押しても分かるように、付けた画像を小さく出す */
+function shSay(r,msg){const ok=$('#shok'),u=URL.createObjectURL(r.thumb||r.blob);ok.innerHTML=`<img src="${u}" alt=""><span>${msg}</span>`;ok.hidden=false;clearTimeout(SH.okT);SH.okT=setTimeout(()=>{ok.hidden=true;URL.revokeObjectURL(u)},1600)}
+
 function shUi(on){if(!SH)return;clearTimeout(SH.ut);$('#show').classList.toggle('ui',on);if(on)SH.ut=setTimeout(()=>shUi(false),3500)}
-/* 流している間にできた画像を、次の順番に入れる。続けてできたときは、できた順に並べる */
+/* 流している間にできた画像を足す。ふだんは順番の最後（見ている順番を動かさない）、設定しだいで次の順番。続けてできたときは、できた順に並べる */
 function shLive(){
  const S=SH;if(!S||!S.src)return;
  const now=S.src().filter(Boolean),by=new Map(S.all.map(r=>[r.id,r])),add=now.filter(r=>!by.has(r.id)).sort((a,b)=>a.createdAt-b.createdAt);if(!add.length)return;
@@ -3167,7 +3198,8 @@ function shLive(){
   if(SHS.favOnly&&!r.fav&&S.all.some(x=>x.fav))continue;
   // cur は、読み込み中ならこれから出す画像
   const c=Math.max(0,S.list.indexOf(S.cur));let p;
-  if(S.dir>0){p=c+1;while(p<S.list.length&&S.fresh.has(S.list[p].id))p++}else{p=c;while(p>0&&S.fresh.has(S.list[p-1].id))p--}
+  if(SHS.fresh!=='next')p=S.dir>0?S.list.length:0;
+  else if(S.dir>0){p=c+1;while(p<S.list.length&&S.fresh.has(S.list[p].id))p++}else{p=c;while(p>0&&S.fresh.has(S.list[p-1].id))p--}
   S.list.splice(p,0,r);if(p<=S.i)S.i++;S.fresh.add(r.id);n++;
  }
  if(!n)return;$('#shn').textContent=`${S.i+1} / ${S.list.length}`;
@@ -3196,7 +3228,7 @@ function shPlay(){$('#show [data-h=play]').textContent=SH.play?'一時停止':'�
 /* 流れる向きを逆にする。端で止まっていたら、そこから流し直す */
 function shDir(){SH.dir=-SH.dir;$('#show [data-h=dir]').textContent=SH.dir<0?'順再生':'逆再生';if(SH.end){SH.end=false;SH.play=true}shPlay();toast(SH.dir<0?'逆向きに流します':'元の向きに流します')}
 function shMark(){
- const r=SH.rec;$('#show [data-h=fav]').textContent=r.fav?'♥':'♡';
+ const r=SH.rec;{const f=$('#show [data-h=fav2]'),b=$('#show [data-h=bad]');f.textContent=r.fav?'♥':'♡';f.classList.toggle('on',!!r.fav);b.textContent=r.bad?'✓ 破綻':'破綻';b.classList.toggle('on',!!r.bad)}
  const q=SH.queue.size;$('#shsave').textContent=(SH.queue.has(r.id)?'✓ 保存待ち':r.saved?'✓ 保存済み':'保存')+(q?`（${q}）`:'');$('#shsave').classList.toggle('done',!!r.saved||SH.queue.has(r.id));
  const w=SH.queue.has(r.id),bd=$('#shbadge');bd.hidden=!r.saved&&!w;bd.textContent=w?'保存待ち':'✓ 保存済み';bd.classList.toggle('wait',w);
  const f=$('#shinfo');f.hidden=!SHS.info;f.textContent=SHS.info?r.settings.prompt:'';
@@ -3206,7 +3238,7 @@ async function shSave(){
  const r=SH.rec,ios=isIOS()&&navigator.canShare;let msg;
  if(ios){if(SH.queue.has(r.id)){SH.queue.delete(r.id);patchRec(r,{want:false});msg='保存待ちから外しました'}else{SH.queue.set(r.id,r);patchRec(r,{want:true});msg='保存待ちに入れました'}}
  else{dlRec(r);msg=r.saved?'もう一度保存しました':'保存しました';markSaved([r])}
- const ok=$('#shok'),u=URL.createObjectURL(r.thumb||r.blob);ok.innerHTML=`<img src="${u}" alt=""><span>${msg}</span>`;ok.hidden=false;clearTimeout(SH.okT);SH.okT=setTimeout(()=>{ok.hidden=true;URL.revokeObjectURL(u)},1600);shMark();
+ shSay(r,msg);shMark();
 }
 function closeShow(){
  const s=SH;if(!s)return;clearTimeout(s.t);clearTimeout(s.ut);clearTimeout(s.okT);SH=null;s.lock&&s.lock.release().catch(()=>{});
@@ -3222,13 +3254,14 @@ function showSettings(){
  const el=sheet(`<h2 style="margin-top:0">スライドショーの設定</h2><div class="col">
  ${rg('sec','1枚を見せる時間',.5,30,.5)}${sl('fx','切り替え方',SHFX)}${rg('dur','切り替えにかける時間',.1,5,.1)}
  ${sl('order','順番',[['list','一覧の順'],['rev','一覧の逆順'],['rand','ランダム']])}
+ ${sl('fresh','流している間にできた画像',[['end','順番の最後に足す'],['next','すぐ次に出す']])}
  ${sl('fit','画像の大きさ',[['contain','全体を表示'],['cover','画面いっぱい（端が切れます）']])}
  ${sl('bg','背景の色',[['#000000','黒'],['#808080','グレー'],['#ffffff','白']])}
  ${sl('tap','画面をタップしたとき',[['ui','操作ボタンを出す・隠す'],['save','今の画像を保存する'],['play','一時停止・再生']])}
- ${ck('pan','表示中にゆっくり拡大する')}${ck('until','保存済みの画像まで来たら終わりにする（繰り返しません）')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('info','プロンプトを表示する')}
+ ${ck('pan','表示中にゆっくり拡大する')}${ck('until','保存済みの画像まで来たら終わりにする（繰り返しません）')}${ck('loop','最後まで行ったら最初に戻る')}${ck('favOnly','♥の画像だけ流す')}${ck('noBad','破綻の印を付けた画像は流さない')}${ck('info','プロンプトを表示する')}
  <div class="row"><button id="shreset">初期設定に戻す</button></div></div>`);
  const ap=k=>{LS.set('show',SHS);if(!SH)return;$('#show').style.background=SHS.bg;
-  if(k==='order'||k==='favOnly'||k==='until'||!k){if(k==='until')SH.start=SH.rec;if(SHS.favOnly&&!SH.all.some(r=>r.fav))toast('♥の画像がないため、すべて流します');SH.list=shOrder(SH.all,SH.rec,SH.start,SH.done);const j=SH.list.findIndex(r=>r.id===SH.rec.id);SH.i=j;$('#shn').textContent=`${Math.max(0,j)+1} / ${SH.list.length}`}
+  if(k==='order'||k==='favOnly'||k==='noBad'||k==='until'||!k){if(k==='until')SH.start=SH.rec;if(SHS.favOnly&&!SH.all.some(r=>r.fav))toast('♥の画像がないため、すべて流します');SH.list=shOrder(SH.all,SH.rec,SH.start,SH.done);const j=Math.max(0,SH.list.findIndex(r=>r.id===SH.rec.id));SH.i=j;$('#shn').textContent=`${Math.max(0,j)+1} / ${SH.list.length}`}
   if(k==='fit'||!k)$('#shst').querySelectorAll('img').forEach(x=>x.style.objectFit=SHS.fit);
   shMark();shTimer()};
  const on=e=>{const k=e.target.dataset.s;if(!k)return;SHS[k]=e.target.type==='checkbox'?e.target.checked:e.target.type==='range'?+e.target.value:e.target.value;const o=el.querySelector(`[data-o="${k}"]`);if(o)o.textContent=SHS[k]+'秒';ap(k)};
@@ -3240,13 +3273,15 @@ s.addEventListener('click',e=>{
  if(!SH)return;const b=e.target.closest('[data-h]'),a=b?b.dataset.h:SHS.tap;
  if(!b&&Date.now()-sw<400)return;
  if(a==='save')return shSave();
+ if(a==='fav2'||a==='bad'){const x=SH.rec;if(!x)return;const k=a==='bad'?'bad':'fav',v=!x[k];patchRec(x,{[k]:v});shSay(x,k==='fav'?v?'♥を付けました':'♥を外しました':v?'破綻の印を付けました':'破綻の印を外しました');return shMark()}
+ if(a==='stop')return shStop();
+ if(a==='top')return shTop();
  if(a==='ui')return shUi(!s.classList.contains('ui'));
  if(a==='close')return closeShow();
  if(a==='set')return showSettings();
  if(a==='play'){SH.play=!SH.play;shPlay();return shUi(true)}
  if(a==='dir'){shDir();return shUi(true)}
  if(a==='prev')shGo(SH.i-1,-1);else if(a==='next')shGo(SH.i+1,1);
- else if(a==='fav'){patchRec(SH.rec,{fav:!SH.rec.fav});shMark()}
  shUi(true)});
 s.addEventListener('touchstart',e=>{t0=e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
 s.addEventListener('touchend',e=>{if(!t0||!SH)return;const c=e.changedTouches[0],dx=c.clientX-t0[0],dy=c.clientY-t0[1];t0=null;if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy)){sw=Date.now();shGo(SH.i+(dx<0?1:-1),dx<0?1:-1)}},{passive:true});
@@ -3301,13 +3336,13 @@ const SYK=new Set(['macros','presets','lib','names','mguard','defneg','max','btp
    どの束に何が入っているかの目録は端末ごとに1つで、書くのは持ち主だけ。同時に書いて消し合うことがない。
    画像はJPEGで送り、受け取った側で、元のPNGにあった文字情報（プロンプトなど）を付けたPNGに戻す */
 const HSB=3.5e6,HSW=450,HS=Object.assign({off:{token:1},re:{},ra:{},sp:{},spw:{},onw:[],dev:'',devs:[],g:'',day:'',w:0,dirty:false},LS.get('hshare',null)||{});
-let hsK=new Set(LS.get('hsk',[])),hsE=LS.get('hse',{}),hsA=LS.get('hsa',{}),hsF=LS.get('hsf',{}),hsV=LS.get('hsv',{}),hsBusy=false,hsT=0,hsMsg='',hsErr='',hsWait=0;
+let hsK=new Set(LS.get('hsk',[])),hsE=LS.get('hse',{}),hsA=LS.get('hsa',{}),hsF=LS.get('hsf',{}),hsV=LS.get('hsv',{}),hsB=LS.get('hsb',{}),hsBusy=false,hsT=0,hsMsg='',hsErr='',hsWait=0;
 if(!HS.dev)HS.dev=nid();
 if(HS.on===false)for(const k of['hist','saved','form','vibe','gacha','seq'])HS.off[k]=1;delete HS.on;
 /* 共有するものの種類。HS.off に入っている種類は、この端末では送りも受け取りもしない */
 const SHC=[['hist','生成した画像・履歴・♥','枚数の上限はありません。通信量が多いので、最初はWi-Fiがおすすめです。画像を消しても、ほかの端末に届いた分は残ります。'],['saved','画像の「保存済み」の印'],['form','生成タブの内容','プロンプト、モデル、サイズ、キャラクタープロンプト、「画像から生成」の元画像など'],['vibe','ポーション・キャラクター参照','使用中のチェックも合わせます。'],['macro','マクロ'],['gacha','取り込んだガチャの中身'],['seq','順番ガチャの進み具合'],['preset','プリセット'],['lib','帳'],['names','キャラ名の登録'],['set','そのほかの設定','ネガティブの初期値、履歴の最大枚数、マクロを止める条件、スライドショーなど'],['token','NovelAIのトークン','入れると、ほかの端末で入力しなくて済みます。そのかわり、共有コードを知っている人はトークンも使えるようになります。']];
 const shOn=c=>!HS.off[c],shCat=k=>({'m:':'macro','p:':'preset','l:':'lib','n:':'names','s:':'seq','g:':'gacha','v:':'vibe','i:':'form','f:':'form','d:':'','o:':{form:'form',von:'vibe',token:'token'}[k.slice(2)]||'set'})[k.slice(0,2)],shKey=k=>{if(k==='o:form')return false;const c=shCat(k);return c===''||shOn(c)};
-const hsSave=()=>{LS.set('hshare',HS);LS.set('hsk',[...hsK]);LS.set('hse',hsE);LS.set('hsa',hsA);LS.set('hsf',hsF);LS.set('hsv',hsV)};
+const hsSave=()=>{LS.set('hshare',HS);LS.set('hsk',[...hsK]);LS.set('hse',hsE);LS.set('hsa',hsA);LS.set('hsf',hsF);LS.set('hsv',hsV);LS.set('hsb',hsB)};
 const hsLive=()=>!!(SY&&SY.joined&&['hist','saved','form','vibe','gacha','seq'].some(shOn));
 function hsSoon(ms=6000){if(!hsLive())return;clearTimeout(hsT);hsT=setTimeout(()=>hsSync().catch(()=>{}),ms)}
 function hsMark(m,cat,id,v){if(!hsLive()||!shOn(cat))return;m[id]=[v?1:0,Date.now()];HS.dirty=true;hsSave();hsSoon()}
@@ -3436,8 +3471,8 @@ async function hsSync(force){
   // 受け取り終えた画像を知らせる（送った側が場所を空けられるように）
   const sendIdx=async()=>{
    const g=H?[...RI.values()].flatMap(x=>Object.keys(x&&x.e||{})).filter(id=>hsK.has(id)).sort():[],gh=syHash(g.join()+H);if(gh!==HS.gh){HS.gh=gh;HS.dirty=true}if(!HS.dirty||!ok())return;
-   const cut=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1][1]-a[1][1]).slice(0,1500));hsF=cut(hsF);hsV=cut(hsV);
-   HS.dirty=false;try{await hsPut('hist:'+HS.dev,hsJ({v:1,...(H?{g}:{n:1}),e:Object.fromEntries(Object.entries(hsE).map(([k,e])=>[k,[e.p,e.c]])),f:hsF,s:hsV,a:Object.fromEntries(Object.entries(hsA).filter(([,x])=>x.m).map(([k,x])=>[k,x.d?{d:1,t:x.t}:{t:x.t,p:x.p}]))}))}catch(e){HS.dirty=true;throw e}
+   const cut=m=>Object.fromEntries(Object.entries(m).sort((a,b)=>b[1][1]-a[1][1]).slice(0,1500));hsF=cut(hsF);hsV=cut(hsV);hsB=cut(hsB);
+   HS.dirty=false;try{await hsPut('hist:'+HS.dev,hsJ({v:1,...(H?{g}:{n:1}),e:Object.fromEntries(Object.entries(hsE).map(([k,e])=>[k,[e.p,e.c]])),f:hsF,s:hsV,b:hsB,a:Object.fromEntries(Object.entries(hsA).filter(([,x])=>x.m).map(([k,x])=>[k,x.d?{d:1,t:x.t}:{t:x.t,p:x.p}]))}))}catch(e){HS.dirty=true;throw e}
   };
   await sendIdx();
   if(!busy)while(HS.old&&HS.old.length&&ok()){await hsPut('pack:'+HS.old[0],null);HS.old.shift();hsSave()}
@@ -3446,6 +3481,7 @@ async function hsSync(force){
   for(const d of HS.devs)if(d!==HS.dev&&ok()){
    const x=RI.get(d);if(!x){full=false;continue}if(H)for(const[id,[p,c]]of Object.entries(x.e||{})){seen.add(id);R.set(id,{p,c})}
    if(shOn('saved'))for(const[id,[v,t]]of Object.entries(x.s||{}))if(t>((hsV[id]||[])[1]||0)){hsV[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.saved!==!!v)await patchRec(r,{saved:!!v,...(v?{want:false}:{})},true)}
+   if(H)for(const[id,[v,t]]of Object.entries(x.b||{}))if(t>((hsB[id]||[])[1]||0)){hsB[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.bad!==!!v)await patchRec(r,{bad:!!v},true)}
    if(H)for(const[id,[v,t]]of Object.entries(x.f||{}))if(t>((hsF[id]||[])[1]||0)){hsF[id]=[v,t];const r=all.find(y=>y.id===id);if(r&&!!r.fav!==!!v)await patchRec(r,{fav:!!v},true)}
    if(!busy)for(const[k,y]of Object.entries(x.a||{}))if(y.t>((hsA[k]||{}).t||0)&&ok()){
     if(!shKey(k))continue;if(/^[vi]/.test(k)&&!vOk||k[0]==='g'&&!MACROS.some(m=>m.id===k.slice(2)))continue;
@@ -3463,7 +3499,7 @@ async function hsSync(force){
    const n=new DataView(b.buffer,b.byteOffset).getUint32(0);let o=4+n;
    for(const h of hsO(b.subarray(4,4+n))){const u=b.subarray(o,o+h.len);o+=h.len;if(!ids.has(h.m.id))continue;
     let rec;try{rec=await hsOpen1(h,u)}catch(e){hsK.add(h.m.id);continue}
-    await dbPut(rec);if(rec.ms>0)logPut(logOf(rec,rec.createdAt-rec.ms,false)).catch(()=>{});const f=hsF[rec.id];if(f&&!!f[0]!==!!rec.fav)await patchRec(rec,{fav:!!f[0]},true);if(shOn('saved')&&(hsV[rec.id]||[])[0])await patchRec(rec,{saved:true},true);hsK.add(rec.id);hsShow(rec);got++}
+    await dbPut(rec);if(rec.ms>0)logPut(logOf(rec,rec.createdAt-rec.ms,false)).catch(()=>{});const f=hsF[rec.id];if(f&&!!f[0]!==!!rec.fav)await patchRec(rec,{fav:!!f[0]},true);if(hsB[rec.id]&&!!hsB[rec.id][0]!==!!rec.bad)await patchRec(rec,{bad:!!hsB[rec.id][0]},true);if(shOn('saved')&&(hsV[rec.id]||[])[0])await patchRec(rec,{saved:true},true);hsK.add(rec.id);hsShow(rec);got++}
    hsSave();
   }
   if(got)await prune();
@@ -3602,7 +3638,7 @@ syDraw();sySoon(1500);
 
 /* ---------- アプリの更新 ----------
    VER は sw.js の版と必ず同じにする。公開されている版が違えば上にボタンを出し、押すと読み込み直す */
-const VER='v88';let updN='',updGo=false,updAt=0;
+const VER='v89';let updN='',updGo=false,updAt=0;
 async function updCheck(tell){
  if(updN){if(tell)updRun();return}updAt=Date.now();
  try{
